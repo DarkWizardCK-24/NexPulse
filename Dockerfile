@@ -1,5 +1,5 @@
-# NexPulse web app. Public settings are read at build time from .env.production
-# (see .env.example); BACKEND_URL is baked into the /api proxy.
+# NexPulse web app. Public settings are read at build time from .env
+# (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY); BACKEND_URL is baked into the /api proxy.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

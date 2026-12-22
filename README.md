@@ -2,16 +2,14 @@
 
 # NexPulse
 
-**Know the moment your API stops answering.**
+### Know the moment your API stops answering.
 
-Import your endpoints from a FastAPI, Express, NestJS or Laravel API in one step, watch their health around the clock,
+Import your endpoints in one step, watch their health around the clock,<br>
 and get an email when something goes down and again when it's back.
 
-![Next.js](https://img.shields.io/badge/Next.js-16-0e1d25?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React-19-0e1d25?logo=react&logoColor=86d2e3)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-0e1d25?logo=typescript&logoColor=86d2e3)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0e1d25?logo=tailwindcss&logoColor=86d2e3)
-![Supabase](https://img.shields.io/badge/Auth-Supabase-0e1d25?logo=supabase&logoColor=4cc38a)
+<br>
+
+[Features](#features) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Screens](#screens) &nbsp;·&nbsp; [Design](#design)
 
 <br>
 
@@ -21,17 +19,77 @@ and get an email when something goes down and again when it's back.
 
 <br>
 
-## What it does
+## Features
 
-| | |
-|---|---|
-| **Import, don't type** | Paste your API's address and NexPulse reads its OpenAPI document. FastAPI's `/openapi.json` is filled in for you; Swagger 2, OpenAPI 3 (JSON or YAML) and Postman collections work too. You preview every endpoint, choose what to import and what to watch, then confirm. Re-import any time: new, changed and removed endpoints are shown before anything changes. |
-| **Safe by default** | Only `GET` and `HEAD` endpoints are ever health-checked, so monitoring never changes your data. Paths with parameters ask for a real example first (`/products/{id}` → `/products/1`). |
-| **Protected endpoints** | Store a bearer token, API key header or basic login per project. It's encrypted on the server and never shown again. |
-| **Health at a glance** | One sentence tells you whether everything is working. The heartbeat strip shows the last 24 hours: bar height is response time, colour is how many checks passed. |
-| **Incidents** | An outage opens an incident with its cause and timeline. Acknowledge it so others know you're on it; it closes by itself when the endpoint recovers. |
-| **Email alerts** | One email when an endpoint goes down, one when it recovers, optionally one when it gets slow. Hourly and daily limits mean a flapping API can't flood your inbox. |
-| **It watches itself** | A NexPulse health page shows whether its own API, background checker, databases and sign-in are working. |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>Import, don't type</h4>
+      Paste your API's address and NexPulse reads its API description. OpenAPI 3, Swagger 2 and Postman collections
+      all work. Preview every endpoint, pick what to import and what to watch, then confirm.
+    </td>
+    <td width="50%" valign="top">
+      <h4>Safe by default</h4>
+      Only read-only <code>GET</code> and <code>HEAD</code> endpoints are ever checked, so monitoring never changes
+      your data. Paths with parameters ask for a real example first: <code>/products/{id}</code> → <code>/products/1</code>.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Health at a glance</h4>
+      One sentence tells you whether everything is working. The heartbeat strip shows the last 24 hours: bar height
+      is response time, colour is how many checks passed.
+    </td>
+    <td valign="top">
+      <h4>Incidents</h4>
+      An outage opens an incident with its cause and timeline. Acknowledge it so others know you're on it; it closes
+      by itself when the endpoint recovers.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Email alerts</h4>
+      One email when an endpoint goes down, one when it recovers, optionally one when it gets slow. Hourly and daily
+      limits mean a flapping API can't flood your inbox.
+    </td>
+    <td valign="top">
+      <h4>Protected endpoints</h4>
+      Store a bearer token, API key or basic login per project. It's encrypted on the server and never shown again.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>Stays in sync</h4>
+      Re-import any time. New, changed and removed endpoints are shown side by side before anything changes.
+    </td>
+    <td valign="top">
+      <h4>It watches itself</h4>
+      A health page shows whether NexPulse's own API, background checks, databases and sign-in are working.
+    </td>
+  </tr>
+</table>
+
+## How it works
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <h3>1</h3>
+      <b>Add a project</b><br>
+      <sub>Point NexPulse at your API and import its endpoints.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <h3>2</h3>
+      <b>Choose what to watch</b><br>
+      <sub>Pick endpoints, check intervals and who gets alerted.</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <h3>3</h3>
+      <b>Get told when it matters</b><br>
+      <sub>Real requests on a schedule, an incident and an email the moment something breaks.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Screens
 
@@ -41,16 +99,16 @@ and get an email when something goes down and again when it's back.
     <td width="50%"><img src="docs/screenshots/incident.png" alt="An incident: how long it has been down, the cause, acknowledge and resolve, timeline and emails sent"></td>
   </tr>
   <tr>
-    <td><b>Endpoint health</b><br>Uptime over 24 hours, 7 and 30 days, every check, status changes and check settings.</td>
-    <td><b>Incident</b><br>What broke, since when, why, and which alert emails went out.</td>
+    <td><b>Endpoint health</b><br><sub>Uptime over 24 hours, 7 and 30 days, every check, status changes and check settings.</sub></td>
+    <td><b>Incident</b><br><sub>What broke, since when, why, and which alert emails went out.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/email-alerts.png" alt="Email alert settings: on or off, recovery and slow alerts, recipients, test email and the delivery log"></td>
     <td><img src="docs/screenshots/system-health.png" alt="NexPulse health: whether NexPulse itself, its databases, background checks and sign-in are working"></td>
   </tr>
   <tr>
-    <td><b>Email alerts</b><br>Who gets emailed and when, a test button, and a log of every email.</td>
-    <td><b>NexPulse health</b><br>Plain answers: is it working, are the databases connected, what failed last.</td>
+    <td><b>Email alerts</b><br><sub>Who gets emailed and when, a test button, and a log of every email.</sub></td>
+    <td><b>NexPulse health</b><br><sub>Plain answers: is it working, are the databases connected, what failed last.</sub></td>
   </tr>
 </table>
 
@@ -61,83 +119,13 @@ and get an email when something goes down and again when it's back.
 
 ## Design
 
-A dark petrol palette chosen for a screen you leave open all day: softer than black, with green, amber and red
-toned down so a real outage still stands out. Status is never colour alone: working, having problems and down
-each have their own shape, so the dashboard reads the same with any colour vision. Plain sentence-case copy
-("5 of 8 endpoints are down."), tabular figures, and a monospace face only where it means something: paths and URLs.
-Keyboard focus is visible everywhere, the heartbeat strip can be read with the arrow keys, and motion respects
-reduced-motion settings.
+> A screen you can leave open all day, that still makes a real outage impossible to miss.
 
-## Built with
-
-- **Next.js 16** (App Router, Cache Components, Partial Prerendering, Turbopack) and **React 19**
-- **TypeScript** in strict mode, with API types **generated from the backend's OpenAPI document**, so field names can't drift
-- **Tailwind CSS 4** with a small token-based theme
-- **TanStack Query** for data fetching, caching and live refresh
-- **Supabase Auth**: email and password, magic link, sign-up
-- Hand-built charts and components, no UI kit, no chart library
-
-Signed-in pages render in the browser, where the session lives, and call the API through this app's own `/api`
-proxy: one address, no CORS, and the API never has to be exposed on its own.
-
-## Run it locally
-
-Requires Node.js 20+ and the NexPulse API running (by default on `http://127.0.0.1:8000`).
-
-```bash
-npm install
-cp .env.example .env.local     # add your Supabase project URL and publishable key
-npm run dev                    # http://localhost:3000
-```
-
-| Setting | What it is |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | The publishable (anon) key, public by design |
-| `BACKEND_URL` | Where the API runs; `/api/*` and `/health/*` are passed on to it |
-| `NEXT_PUBLIC_DEV_LOGIN` | `true` for an email-only sign-in while developing without Supabase (`npm run dev` only, refused in production builds) |
-
-In Supabase, set **Authentication → URL Configuration → Site URL** to your app's address so confirmation emails
-lead back to it.
-
-## Scripts
-
-| Command | Does |
-|---|---|
-| `npm run dev` | Development server |
-| `npm run build` | Production build (standalone output) |
-| `npm run start` | Serve the production build |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | TypeScript, no output |
-| `npm run api:types` | Regenerate `src/lib/api-types.ts` from `openapi.json` |
-
-## Deploy
-
-The included `Dockerfile` builds a small standalone image (non-root user, health check):
-
-```bash
-docker build --build-arg BACKEND_URL=http://api:8000 -t nexpulse-web .
-docker run -p 3000:3000 nexpulse-web
-```
-
-Put the public Supabase values in `.env.production` before building. Place a reverse proxy such as Caddy in front for HTTPS.
-
-## Project layout
-
-```
-src/
-  app/
-    (app)/            signed-in pages: overview, projects, monitors, incidents, settings, system
-    login/            sign in, email link, new account
-    api/dev-token/    development-only sign-in (disabled in production)
-  components/
-    pulse.tsx         the heartbeat strip
-    shell.tsx         navigation, workspace switcher, session handling
-    ui.tsx            buttons, fields, status marks, tables
-    project/          endpoints, importer, credentials, project settings
-  lib/                API client, auth, generated API types, formatting
-```
+- **Calm by default.** A dark petrol palette, softer than black, with green, amber and red toned down so real problems stand out.
+- **Never colour alone.** Working, having problems and down each have their own shape, so the dashboard reads the same with any colour vision.
+- **Plain words.** Sentence-case copy like *"5 of 8 endpoints are down."* and tabular figures that line up.
+- **Accessible.** Visible keyboard focus everywhere, a heartbeat strip you can read with the arrow keys, and motion that respects reduced-motion settings.
 
 <br>
 
-<p align="center"><sub>NexPulse · API health monitoring</sub></p>
+<p align="center"><sub><b>NexPulse</b> · API health monitoring</sub></p>

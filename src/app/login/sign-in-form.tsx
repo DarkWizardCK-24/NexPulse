@@ -38,7 +38,7 @@ function Form() {
       <Notice tone="warn" className="mt-8">
         <p className="font-medium">Sign-in isn&apos;t set up yet.</p>
         <p className="mt-1 text-muted">
-          Add your Supabase project&apos;s URL and anon key to <code className="font-code">.env.local</code> as
+          Add your Supabase project&apos;s URL and anon key to <code className="font-code">.env</code> as
           NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, then restart the app.
         </p>
       </Notice>
