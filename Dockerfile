@@ -11,7 +11,8 @@ ARG BACKEND_URL=http://api:8000
 ENV BACKEND_URL=$BACKEND_URL NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# public/ is optional and git keeps no empty folders; the runtime stage copies it.
+RUN mkdir -p public && npm run build
 
 FROM node:22-alpine
 WORKDIR /app
