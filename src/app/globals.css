@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
-/* NexPulse: a deep petrol instrument panel. Status colours are softened so a
+/* NexPulse: a deep petrol instrument console. Status colours are softened so a
    screen full of green stays calm and red still stands out. */
 @theme {
-  --color-ink: #0e1d25;
-  --color-panel: #152a34;
-  --color-raised: #1b3542;
-  --color-line: #23404d;
-  --color-text: #e4ecee;
-  --color-muted: #8ba3ac;
-  --color-faint: #5d7a85;
-  --color-ice: #86d2e3;
-  --color-ok: #4cc38a;
-  --color-warn: #e3ae4a;
-  --color-bad: #ef6a5b;
+  --color-ink: #0a171d;
+  --color-deep: #0d1c23;
+  --color-panel: #10222a;
+  --color-raised: #163039;
+  --color-line: #1f3a45;
+  --color-line-soft: #182f38;
+  --color-text: #e6eef0;
+  --color-muted: #8ea6af;
+  --color-faint: #5b7782;
+  --color-ice: #7fd3e6;
+  --color-ok: #3fcf8e;
+  --color-warn: #e8b04b;
+  --color-bad: #f0675a;
   --color-idle: #6f8792;
 
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
@@ -44,13 +46,19 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-ice);
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: 4px;
 }
 
 input,
 select,
 textarea {
   font: inherit;
+}
+
+/* Thin, quiet scrollbars that match the console. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -61,6 +69,16 @@ textarea {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* The scope: the heartbeat strip sits on an oscilloscope graticule. */
+.scope {
+  background-color: var(--color-deep);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-line) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-line) 55%, transparent) 1px, transparent 1px);
+  background-size: calc(100% / 24) 25%;
+  background-position: -1px -1px;
 }
 
 /* The one orchestrated moment: the heartbeat strip draws in once, left to right. */
@@ -77,4 +95,21 @@ textarea {
   transform-origin: bottom;
   transform-box: fill-box;
   animation: pulse-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Live indicator: a slow ring that tells you the data is being refreshed. */
+@keyframes live-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.live-ring {
+  animation: live-ring 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
 }

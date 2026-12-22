@@ -69,7 +69,7 @@ export default function IncidentPage() {
       </p>
       {i.cause && <p className="mt-2 text-muted">Cause: {i.cause}</p>}
 
-      <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-line py-6 md:grid-cols-3">
+      <dl className="mt-8 grid grid-cols-2 gap-6 rounded-xl bg-panel px-6 py-5 ring-1 ring-line md:grid-cols-3">
         <Figure label="Went down" value={<span className="text-lg">{dateTime(i.started_at)}</span>} />
         <Figure
           label={open ? "Status" : "Resolved"}

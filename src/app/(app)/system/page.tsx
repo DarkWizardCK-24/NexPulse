@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Button, cx, Loading, Notice, PageHeader, row, Section, StatusLabel, statusTextColor, td, th } from "@/components/ui";
+import { Button, Card, cx, Icon, LiveDot, Loading, Notice, PageHeader, row, StatusPill, statusTextColor, td, th } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
 import { ago, dateTime, ms, pct } from "@/lib/format";
 import type { SystemHealth } from "@/lib/types";
@@ -49,20 +49,28 @@ export default function SystemPage() {
           </Button>
         }
       />
-      <p className={cx("text-[2rem] leading-tight font-semibold tracking-[-0.02em]", statusTextColor[h.overall])}>{h.summary}.</p>
+      <div className="flex items-center gap-3">
+        <LiveDot tone={h.overall === "operational" ? "ok" : h.overall === "degraded" ? "warn" : "bad"} />
+        <p className={cx("text-[1.9rem] leading-tight font-semibold tracking-[-0.02em]", statusTextColor[h.overall])}>{h.summary}.</p>
+      </div>
       <p className="mt-1 text-sm text-faint">Checked {dateTime(h.checked_at)}</p>
 
-      <dl className="mt-8 grid gap-x-10 gap-y-4 border-y border-line py-6 md:grid-cols-2">
+      <dl className="mt-8 grid gap-3 sm:grid-cols-2">
         {answers.map(([question, answer, good]) => (
-          <div key={question}>
-            <dt className="text-sm text-muted">{question}</dt>
-            <dd className={cx("mt-0.5", good ? "text-text" : "text-bad")}>{answer}</dd>
+          <div key={question} className="flex items-start gap-3 rounded-xl bg-panel p-4 ring-1 ring-line">
+            <span className={cx("grid size-8 shrink-0 place-items-center rounded-lg ring-1", good ? "bg-ok/10 text-ok ring-ok/25" : "bg-bad/10 text-bad ring-bad/30")}>
+              <Icon name={good ? "check" : "alert"} className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <dt className="text-sm text-muted">{question}</dt>
+              <dd className={cx("mt-0.5 font-medium break-words", good ? "text-text" : "text-bad")}>{answer}</dd>
+            </div>
           </div>
         ))}
       </dl>
 
-      <Section title="Parts">
-        <div className="overflow-x-auto">
+      <Card title="Parts" className="mt-6" flush>
+        <div className="overflow-x-auto px-5">
           <table className="w-full min-w-[44rem] text-sm">
             <thead>
               <tr>
@@ -78,7 +86,7 @@ export default function SystemPage() {
                 <tr key={c.key} className={cx(row, "align-top")}>
                   <td className={td}>{c.name}</td>
                   <td className={td}>
-                    <StatusLabel status={c.status} />
+                    <StatusPill status={c.status} />
                     {c.error && <span className="mt-0.5 block text-xs text-muted">{c.error}</span>}
                   </td>
                   <td className={cx(td, "text-right")}>{c.response_ms !== null ? ms(c.response_ms) : ""}</td>
@@ -93,9 +101,9 @@ export default function SystemPage() {
           </table>
         </div>
         {h.not_in_use.length > 0 && (
-          <p className="mt-4 text-sm text-faint">Not in use yet, so not checked: {h.not_in_use.join(", ")}.</p>
+          <p className="border-t border-line-soft px-5 py-3 text-sm text-faint">Not in use yet, so not checked: {h.not_in_use.join(", ")}.</p>
         )}
-      </Section>
+      </Card>
     </>
   );
 }

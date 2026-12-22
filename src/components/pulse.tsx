@@ -15,7 +15,7 @@ export type Beat = {
 };
 
 function tone(beat: Beat): string {
-  if (beat.checks === 0 || beat.uptime === null) return "bg-line";
+  if (beat.checks === 0 || beat.uptime === null) return "bg-line/70";
   if (beat.uptime >= 99.5) return "bg-ok";
   if (beat.uptime >= 95) return "bg-warn";
   return "bg-bad";
@@ -65,8 +65,8 @@ export function PulseStrip({
         onKeyDown={onKey}
         onBlur={() => setActive(null)}
         onMouseLeave={() => setActive(null)}
-        className="flex items-end gap-[3px] rounded-sm"
-        style={{ height }}
+        className="scope flex items-end gap-[3px] rounded-lg px-1.5 pt-3 pb-1.5 ring-1 ring-line-soft"
+        style={{ height, backgroundSize: `calc(100% / ${beats.length}) 25%` }}
       >
         {beats.map((beat, index) => {
           const allFailed = beat.checks > 0 && beat.avgMs === null;
@@ -79,7 +79,7 @@ export function PulseStrip({
             >
               <div
                 className={cx(
-                  "pulse-bar w-full rounded-[2px] transition-opacity",
+                  "pulse-bar w-full rounded-[3px] transition-opacity",
                   tone(beat),
                   active !== null && active !== index && "opacity-45",
                 )}

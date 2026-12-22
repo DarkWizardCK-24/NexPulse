@@ -46,6 +46,48 @@ export function StatusLabel({ status, paused, className }: { status: AnyStatus; 
   );
 }
 
+/** A tinted chip for status: the main way a row says how it's doing. */
+const PILL: Record<AnyStatus, string> = {
+  operational: "bg-ok/12 text-ok ring-ok/25",
+  degraded: "bg-warn/12 text-warn ring-warn/25",
+  down: "bg-bad/14 text-bad ring-bad/30",
+  unknown: "bg-raised text-muted ring-line",
+  not_monitored: "bg-transparent text-faint ring-line",
+  paused: "bg-raised text-muted ring-line",
+};
+
+export function StatusPill({ status, paused, children, className }: { status: AnyStatus; paused?: boolean; children?: React.ReactNode; className?: string }) {
+  const shown: AnyStatus = paused ? "paused" : status;
+  return (
+    <span className={cx("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset", PILL[shown], className)}>
+      <StatusMark status={shown} className="size-2" />
+      {children ?? STATUS_TEXT[shown]}
+    </span>
+  );
+}
+
+/** A small "live" light: a steady dot with a slow ring while data refreshes. */
+export function LiveDot({ tone = "ok", className }: { tone?: "ok" | "warn" | "bad" | "idle"; className?: string }) {
+  const color = { ok: "bg-ok", warn: "bg-warn", bad: "bg-bad", idle: "bg-idle" }[tone];
+  return (
+    <span aria-hidden className={cx("relative inline-flex size-2 shrink-0", className)}>
+      {tone !== "idle" && <span className={cx("live-ring absolute inset-0 rounded-full", color)} />}
+      <span className={cx("relative inline-flex size-2 rounded-full", color)} />
+    </span>
+  );
+}
+
+/** Uptime as a short horizontal meter, coloured by how healthy it is. */
+export function Meter({ value, className }: { value: number | null | undefined; className?: string }) {
+  const v = value ?? 0;
+  const color = value === null || value === undefined ? "bg-line" : v >= 99.5 ? "bg-ok" : v >= 95 ? "bg-warn" : "bg-bad";
+  return (
+    <span aria-hidden className={cx("block h-1.5 w-full overflow-hidden rounded-full bg-line-soft", className)}>
+      <span className={cx("block h-full rounded-full", color)} style={{ width: `${Math.max(2, Math.min(100, v))}%` }} />
+    </span>
+  );
+}
+
 export const statusTextColor: Record<AnyStatus, string> = {
   operational: "text-ok",
   degraded: "text-warn",
@@ -60,8 +102,8 @@ export const statusTextColor: Record<AnyStatus, string> = {
 type Variant = "primary" | "quiet" | "danger";
 
 const BUTTON: Record<Variant, string> = {
-  primary: "bg-ice text-ink hover:bg-[#a5e0ec] font-medium",
-  quiet: "text-text ring-1 ring-inset ring-line hover:bg-raised",
+  primary: "bg-ice text-ink hover:bg-[#a5e0ec] font-medium shadow-[0_0_0_1px_rgba(127,211,230,0.25),0_6px_20px_-8px_rgba(127,211,230,0.55)]",
+  quiet: "bg-panel text-text ring-1 ring-inset ring-line hover:bg-raised hover:ring-[#2a4b58]",
   danger: "text-bad ring-1 ring-inset ring-bad/40 hover:bg-bad/10",
 };
 
@@ -79,7 +121,7 @@ export function Button({
       disabled={props.disabled || busy}
       aria-busy={busy || undefined}
       className={cx(
-        "inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         BUTTON[variant],
         className,
       )}
@@ -103,7 +145,7 @@ export function LinkButton({
   return (
     <Link
       href={href}
-      className={cx("inline-flex h-9 items-center justify-center rounded-md px-3.5 text-sm transition-colors", BUTTON[variant], className)}
+      className={cx("inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm transition-colors", BUTTON[variant], className)}
     >
       {children}
     </Link>
@@ -113,7 +155,7 @@ export function LinkButton({
 // --- Forms -----------------------------------------------------------------------------
 
 const CONTROL =
-  "w-full rounded-md bg-ink px-3 py-2 text-sm ring-1 ring-inset ring-line placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-ice disabled:opacity-60";
+  "w-full rounded-lg bg-deep px-3 py-2 text-sm ring-1 ring-inset ring-line transition-shadow placeholder:text-faint hover:ring-[#2a4b58] focus:outline-none focus:ring-2 focus:ring-ice disabled:opacity-60";
 
 export function Field({
   label,
@@ -197,11 +239,12 @@ export function PageHeader({
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {back && (
-          <Link href={back.href} className="mb-2 inline-block text-sm text-muted hover:text-text">
+          <Link href={back.href} className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text">
+            <Icon name="back" className="size-4" />
             {back.label}
           </Link>
         )}
-        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.01em] text-balance">{title}</h1>
+        <h1 className="text-[1.875rem] leading-tight font-semibold tracking-[-0.02em] text-balance">{title}</h1>
         {description && <div className="mt-1.5 max-w-[70ch] text-muted">{description}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -236,8 +279,53 @@ export function Section({
   );
 }
 
+const SURFACE = "rounded-xl bg-panel ring-1 ring-line shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_10px_30px_-18px_rgba(0,0,0,0.7)]";
+
 export function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cx("rounded-lg bg-panel p-5 ring-1 ring-line", className)}>{children}</div>;
+  return <div className={cx(SURFACE, "p-5", className)}>{children}</div>;
+}
+
+/** A panel with a header row: the building block of every console screen. */
+export function Card({
+  title,
+  description,
+  actions,
+  children,
+  className,
+  flush,
+}: {
+  title?: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  /** Lists and tables run edge to edge; their rows carry their own padding. */
+  flush?: boolean;
+}) {
+  return (
+    <section className={cx(SURFACE, "min-w-0 overflow-hidden", className)}>
+      {(title || actions) && (
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-5 py-3.5">
+          <div className="min-w-0">
+            {title && <h2 className="text-[0.95rem] font-semibold">{title}</h2>}
+            {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+          </div>
+          {actions}
+        </header>
+      )}
+      <div className={flush ? undefined : "p-5"}>{children}</div>
+    </section>
+  );
+}
+
+/** A quiet "see all" link for card headers. */
+export function CardLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ice">
+      {children}
+      <Icon name="chevron" className="size-3.5" />
+    </Link>
+  );
 }
 
 export function Notice({
@@ -250,21 +338,27 @@ export function Notice({
   className?: string;
 }) {
   const tones = {
-    info: "border-ice/60 text-text",
-    error: "border-bad text-text",
-    warn: "border-warn text-text",
-    ok: "border-ok text-text",
+    info: "border-ice/30 bg-ice/[0.06]",
+    error: "border-bad/35 bg-bad/[0.08]",
+    warn: "border-warn/35 bg-warn/[0.08]",
+    ok: "border-ok/35 bg-ok/[0.08]",
   };
+  const icons = { info: "info", error: "alert", warn: "alert", ok: "check" } as const;
+  const iconTone = { info: "text-ice", error: "text-bad", warn: "text-warn", ok: "text-ok" };
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cx("border-l-2 bg-panel px-4 py-3 text-sm", tones[tone], className)}>
-      {children}
+    <div role={tone === "error" ? "alert" : "status"} className={cx("flex gap-3 rounded-lg border px-4 py-3 text-sm text-text", tones[tone], className)}>
+      <Icon name={icons[tone]} className={cx("mt-0.5 size-4 shrink-0", iconTone[tone])} />
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
 
 export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-line px-6 py-10 text-center">
+    <div className="rounded-xl border border-dashed border-line bg-deep/60 px-6 py-12 text-center">
+      <span className="mx-auto mb-4 grid size-11 place-items-center rounded-full bg-raised text-ice ring-1 ring-line">
+        <Icon name="pulse" className="size-5" />
+      </span>
       <p className="font-medium">{title}</p>
       {children && <div className="mx-auto mt-1.5 max-w-[56ch] text-sm text-muted">{children}</div>}
       {action && <div className="mt-5 flex justify-center gap-2">{action}</div>}
@@ -274,18 +368,20 @@ export function Empty({ title, children, action }: { title: string; children?: R
 
 export function Loading({ label = "Loading" }: { label?: string }) {
   return (
-    <div role="status" className="py-12 text-center text-sm text-muted">
+    <div role="status" className="flex items-center justify-center gap-3 py-16 text-sm text-muted">
+      <LiveDot tone="ok" />
       {label}…
     </div>
   );
 }
 
-export function Figure({ label, value, tone, sub }: { label: string; value: React.ReactNode; tone?: string; sub?: React.ReactNode }) {
+export function Figure({ label, value, tone, sub, extra }: { label: string; value: React.ReactNode; tone?: string; sub?: React.ReactNode; extra?: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className={cx("mt-1 text-2xl font-medium tracking-tight", tone)}>{value}</dd>
-      {sub && <dd className="mt-0.5 text-xs text-faint">{sub}</dd>}
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className={cx("mt-1.5 text-[1.6rem] leading-none font-semibold tracking-tight", tone)}>{value}</dd>
+      {sub && <dd className="mt-1.5 text-xs text-faint">{sub}</dd>}
+      {extra && <dd>{extra}</dd>}
     </div>
   );
 }
@@ -360,7 +456,7 @@ export function Pager({ page, pageSize, total, onPage }: { page: number; pageSiz
 }
 
 /** Table cell classes shared by every list. */
-export const th = "px-3 py-2 text-left text-xs font-normal text-faint first:pl-0 last:pr-0";
+export const th = "px-3 py-2.5 text-left text-xs font-medium text-faint first:pl-0 last:pr-0";
 export const td = "px-3 py-3 align-middle first:pl-0 last:pr-0";
 export const row = "border-t border-line";
 
@@ -370,5 +466,34 @@ export function EndpointName({ name, className, title }: { name: string; classNa
     <span className={cx("font-code break-all", title ? "text-[1.35rem] font-medium" : "text-[13px]", className)}>{name}</span>
   ) : (
     <span className={className}>{name}</span>
+  );
+}
+
+// --- Icons -------------------------------------------------------------------------------
+// A small hand-drawn set: 1.6 px strokes on a 20 px grid, so they sit with the type.
+
+const ICONS = {
+  overview: "M3 10.5h3l2-5 4 10 2-5h3",
+  projects: "M3.5 6.5h13v9h-13zM3.5 6.5l1.5-2.5h4l1.5 2.5",
+  incidents: "M10 3.5l7 12.5H3zM10 8.5v3.5M10 14.2v.1",
+  settings: "M4 6h7M15 6h1M4 14h1M9 14h7M13 4v4M7 12v4",
+  system: "M3.5 4.5h13v8h-13zM7 16h6M10 12.5V16",
+  pulse: "M2.5 10h3.5l2-4.5 3.5 9 2-4.5h4",
+  chevron: "M8 5l5 5-5 5",
+  back: "M12 5l-5 5 5 5",
+  alert: "M10 3.5l7 12.5H3zM10 8.5v3.5M10 14.2v.1",
+  info: "M10 17a7 7 0 100-14 7 7 0 000 14zM10 9v4.5M10 6.5v.1",
+  check: "M4.5 10.5l3.5 3.5 7.5-8",
+  signout: "M8 4H4.5v12H8M12 6.5L15.5 10 12 13.5M15.5 10H8",
+  refresh: "M15.5 8A6 6 0 004.6 7M4.5 12a6 6 0 0010.9 1M4.5 3.5V7H8M15.5 16.5V13H12",
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, className }: { name: IconName; className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={cx("size-[18px]", className)}>
+      <path d={ICONS[name]} />
+    </svg>
   );
 }

@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { cx, Empty, EndpointName, Loading, Notice, PageHeader, Pager, StatusMark, Tabs } from "@/components/ui";
+import { Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, StatusMark, StatusPill, Tabs } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime, duration } from "@/lib/format";
 import type { Incident, Page } from "@/lib/types";
@@ -51,11 +51,13 @@ export default function IncidentsPage() {
         </Empty>
       ) : (
         <>
-          <ul className="border-b border-line">
+          <Card flush>
+          <ul className="divide-y divide-line-soft">
             {incidents.data.items.map((incident) => (
-              <li key={incident.id} className="border-t border-line">
-                <Link href={`/incidents/${incident.id}`} className="flex flex-wrap items-center gap-x-5 gap-y-1 py-3.5 hover:bg-panel/60">
-                  <StatusMark status={incident.status === "resolved" ? "operational" : "down"} />
+              <li key={incident.id} className="relative">
+                {incident.status !== "resolved" && <span aria-hidden className="absolute top-0 bottom-0 left-0 w-0.5 bg-bad" />}
+                <Link href={`/incidents/${incident.id}`} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3.5 transition-colors hover:bg-raised/50">
+                  {incident.status === "resolved" ? <StatusMark status="operational" /> : <LiveDot tone={incident.status === "acknowledged" ? "warn" : "bad"} />}
                   <span className="min-w-0 flex-1 basis-72">
                     <EndpointName name={incident.endpoint_name} />
                     <span className="block text-xs text-faint">
@@ -67,7 +69,7 @@ export default function IncidentsPage() {
                     {incident.status === "resolved"
                       ? `Down for ${duration(incident.duration_seconds)}`
                       : `Down ${duration(incident.duration_seconds)} so far`}
-                    {incident.status === "acknowledged" && <span className="ml-2 text-warn">acknowledged</span>}
+                    {incident.status === "acknowledged" && <StatusPill status="degraded" className="ml-2">Acknowledged</StatusPill>}
                   </span>
                   <span className="w-36 text-right text-sm text-faint" title={dateTime(incident.started_at)}>
                     {ago(incident.started_at)}
@@ -76,6 +78,7 @@ export default function IncidentsPage() {
               </li>
             ))}
           </ul>
+          </Card>
           <Pager page={page} pageSize={25} total={incidents.data.total} onPage={setPage} />
         </>
       )}

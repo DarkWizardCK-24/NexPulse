@@ -92,7 +92,7 @@ export default function MonitorPage() {
         </Notice>
       )}
 
-      <dl className="mt-8 grid grid-cols-2 gap-6 border-y border-line py-6 md:grid-cols-5">
+      <dl className="mt-8 grid grid-cols-2 gap-6 rounded-xl bg-panel px-6 py-5 ring-1 ring-line md:grid-cols-5">
         <Figure label="Uptime, 24 h" value={pct(m.uptime.last_24h)} />
         <Figure label="7 days" value={pct(m.uptime.last_7d)} />
         <Figure label="30 days" value={pct(m.uptime.last_30d)} />

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useDashboard } from "@/components/shell";
-import { Button, Code, cx, Empty, Field, Input, Loading, Notice, PageHeader, Panel, row, Select, StatusLabel, td, th } from "@/components/ui";
+import { Button, Card, Code, cx, Empty, Field, Input, Loading, Meter, Notice, PageHeader, Panel, row, Select, StatusPill, td, th } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { ENVIRONMENTS, PROJECT_TYPES } from "@/lib/options";
@@ -53,7 +53,8 @@ export default function ProjectsPage() {
           </Empty>
         )
       ) : (
-        <div className="overflow-x-auto">
+        <Card flush>
+        <div className="overflow-x-auto px-5">
           <table className="w-full min-w-[40rem] text-sm">
             <thead>
               <tr>
@@ -77,17 +78,27 @@ export default function ProjectsPage() {
                     <Code>{p.base_url}</Code>
                   </td>
                   <td className={td}>
-                    <StatusLabel status={p.status} />
+                    <StatusPill status={p.status} />
                   </td>
                   <td className={cx(td, "text-right text-muted")}>
                     {p.monitored} of {p.endpoints}
                   </td>
-                  <td className={cx(td, "text-right")}>{p.monitored ? pct(p.uptime_24h) : ""}</td>
+                  <td className={cx(td, "w-32 text-right")}>
+                    {p.monitored ? (
+                      <>
+                        {pct(p.uptime_24h)}
+                        <Meter value={p.uptime_24h} className="mt-1.5" />
+                      </>
+                    ) : (
+                      ""
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        </Card>
       )}
     </>
   );
