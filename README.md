@@ -7,6 +7,9 @@
 Import your endpoints in one step, watch their health around the clock,<br>
 and get an email when something goes down and again when it's back.
 
+[![CI](https://github.com/DarkWizardCK-24/NexPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/DarkWizardCK-24/NexPulse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 <br>
 
 [Features](#features) &nbsp;·&nbsp; [How it works](#how-it-works) &nbsp;·&nbsp; [Screens](#screens) &nbsp;·&nbsp; [Design](#design)
@@ -125,6 +128,12 @@ and get an email when something goes down and again when it's back.
 - **Never colour alone.** Working, having problems and down each have their own shape, so the dashboard reads the same with any colour vision.
 - **Plain words.** Sentence-case copy like *"5 of 8 endpoints are down."* and tabular figures that line up.
 - **Accessible.** Visible keyboard focus everywhere, a heartbeat strip you can read with the arrow keys, and motion that respects reduced-motion settings.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 <br>
 

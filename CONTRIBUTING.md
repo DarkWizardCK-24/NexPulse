@@ -1,0 +1,56 @@
+# Contributing to the NexPulse web app
+
+Thanks for helping. Bug reports, ideas and pull requests are all welcome.
+
+## Before you start
+
+- For anything bigger than a small fix, open an issue first so we can agree on the approach.
+- Security problems are reported privately, never in an issue: see [SECURITY.md](SECURITY.md).
+- By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+- The API lives in [NexPulse-Backend](https://github.com/DarkWizardCK-24/NexPulse-Backend).
+
+## Local setup
+
+Node.js 22 and npm.
+
+```bash
+npm ci
+npm run dev        # http://localhost:3000
+```
+
+The app passes `/api/*` and `/health/*` to the NexPulse API (`BACKEND_URL`, default `http://127.0.0.1:8000`).
+For real sign-in, put `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`.
+Never commit `.env` files.
+
+When the API changes, refresh the generated types from its `openapi.json`:
+
+```bash
+npm run api:types
+```
+
+## Checks (the same ones CI runs)
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
+
+On a fresh clone, run `npm run dev` or `npx next typegen` once before `npm run typecheck`, so the generated
+Next.js route types exist.
+
+## UI guidelines
+
+- Keep to the existing design: calm dark palette, status never shown by colour alone, plain sentence-case copy.
+- Everything must work with the keyboard and show visible focus; respect reduced-motion settings.
+- Check new screens at phone width too. Attach before/after screenshots to the pull request.
+
+## Pull requests
+
+1. Branch from `main` and keep the change focused.
+2. Make sure the checks above pass.
+3. Describe what changed and why, and fill in the pull request template.
+
+Use short, imperative commit messages, for example `Add incident filter to overview`.
+
+By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
