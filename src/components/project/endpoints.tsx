@@ -1,0 +1,379 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState } from "react";
+import { Button, Check, Code, cx, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel } from "@/components/ui";
+import { api, errorText } from "@/lib/api";
+import { ms } from "@/lib/format";
+import { METHODS } from "@/lib/options";
+import type { CheckNowResult, Endpoint, EndpointCreate, HttpMethod, Monitor, Page, Project } from "@/lib/types";
+import { useWorkspace } from "@/lib/workspace";
+
+const PAGE_SIZE = 50;
+const hasPlaceholders = (path: string) => /\{[^}]+\}|(^|\/):\w/.test(path);
+
+export function EndpointsTab({ project, projectUrl }: { project: Project; projectUrl: string }) {
+  const { base, can } = useWorkspace();
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<"all" | "monitored" | "missing">("all");
+  const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const endpoints = useQuery({
+    queryKey: ["endpoints", projectUrl, q, filter, page],
+    queryFn: () =>
+      api<Page<Endpoint>>(`${projectUrl}/endpoints`, {
+        query: {
+          q,
+          monitored: filter === "monitored" ? true : undefined,
+          missing: filter === "missing" ? true : undefined,
+          page,
+          page_size: PAGE_SIZE,
+        },
+      }),
+    placeholderData: keepPreviousData,
+  });
+  const monitors = useQuery({
+    queryKey: ["monitors", base, project.id],
+    queryFn: () => api<Page<Monitor>>(`${base}/monitors`, { query: { project_id: project.id, page_size: 100 } }),
+    refetchInterval: 30_000,
+  });
+  const byEndpoint = new Map((monitors.data?.items ?? []).map((m) => [m.endpoint_id, m]));
+
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-end gap-3">
+        <Field label="Search" className="w-full max-w-xs">
+          {(id) => (
+            <Input
+              id={id}
+              type="search"
+              placeholder="Path or name"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+            />
+          )}
+        </Field>
+        <Field label="Show">
+          {(id) => (
+            <Select
+              id={id}
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value as typeof filter);
+                setPage(1);
+              }}
+            >
+              <option value="all">All endpoints</option>
+              <option value="monitored">Monitored only</option>
+              <option value="missing">Missing from the last import</option>
+            </Select>
+          )}
+        </Field>
+        {can("developer") && (
+          <div className="ml-auto flex gap-2">
+            <Button onClick={() => setAdding((v) => !v)}>{adding ? "Close" : "Add by hand"}</Button>
+            <LinkButton href={`/projects/${project.id}?tab=import`} variant="primary">
+              Import endpoints
+            </LinkButton>
+          </div>
+        )}
+      </div>
+
+      {adding && <AddEndpoint projectUrl={projectUrl} onDone={() => setAdding(false)} />}
+      {problem && (
+        <Notice tone="error" className="mb-4">
+          {problem}
+        </Notice>
+      )}
+
+      {endpoints.isPending ? (
+        <Loading />
+      ) : endpoints.isError ? (
+        <Notice tone="error">{errorText(endpoints.error)}</Notice>
+      ) : endpoints.data.total === 0 ? (
+        q || filter !== "all" ? (
+          <p className="py-6 text-sm text-muted">No endpoints match.</p>
+        ) : (
+          <Empty
+            title="No endpoints yet"
+            action={
+              can("developer") && (
+                <LinkButton href={`/projects/${project.id}?tab=import`} variant="primary">
+                  Import endpoints
+                </LinkButton>
+              )
+            }
+          >
+            Import them from your API&apos;s OpenAPI document (FastAPI serves one at /openapi.json) or a Postman
+            collection, or add them one by one.
+          </Empty>
+        )
+      ) : (
+        <>
+          <ul className="border-b border-line">
+            {endpoints.data.items.map((endpoint) => (
+              <EndpointRow
+                key={endpoint.id}
+                endpoint={endpoint}
+                monitor={byEndpoint.get(endpoint.id)}
+                projectUrl={projectUrl}
+                onProblem={setProblem}
+              />
+            ))}
+          </ul>
+          <Pager page={page} pageSize={PAGE_SIZE} total={endpoints.data.total} onPage={setPage} />
+        </>
+      )}
+    </>
+  );
+}
+
+function EndpointRow({
+  endpoint,
+  monitor,
+  projectUrl,
+  onProblem,
+}: {
+  endpoint: Endpoint;
+  monitor?: Monitor;
+  projectUrl: string;
+  onProblem: (message: string | null) => void;
+}) {
+  const { can } = useWorkspace();
+  const queryClient = useQueryClient();
+  const [askPath, setAskPath] = useState(false);
+  const [checkPath, setCheckPath] = useState(endpoint.check_path ?? endpoint.path.replace(/\{[^}]+\}|:\w+/g, "1"));
+  const safe = endpoint.method === "GET" || endpoint.method === "HEAD";
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["endpoints", projectUrl] });
+    void queryClient.invalidateQueries({ queryKey: ["monitors"] });
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+
+  const update = useMutation({
+    mutationFn: (body: Partial<EndpointCreate>) =>
+      api<Endpoint>(`${projectUrl}/endpoints/${endpoint.id}`, { method: "PATCH", body }),
+    onSuccess: () => {
+      onProblem(null);
+      setAskPath(false);
+      refresh();
+    },
+    onError: (error) => onProblem(errorText(error)),
+  });
+  const remove = useMutation({
+    mutationFn: () => api<void>(`${projectUrl}/endpoints/${endpoint.id}`, { method: "DELETE" }),
+    onSuccess: refresh,
+    onError: (error) => onProblem(errorText(error)),
+  });
+  const check = useMutation({
+    mutationFn: () => api<CheckNowResult>(`${projectUrl}/endpoints/${endpoint.id}/check`, { method: "POST" }),
+    onSuccess: (result) => {
+      if (result.stored) refresh();
+    },
+  });
+
+  function toggleMonitor(on: boolean) {
+    if (on && hasPlaceholders(endpoint.path) && !endpoint.check_path) {
+      setAskPath(true);
+      return;
+    }
+    update.mutate({ monitor: on });
+  }
+
+  const result = check.data?.result;
+
+  return (
+    <li className="border-t border-line py-3">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[3.5rem_minmax(0,1fr)_10rem_17.5rem]">
+        <span>
+          <Method method={endpoint.method} />
+        </span>
+        <div className="min-w-0">
+          <Code>{endpoint.path}</Code>
+          <p className="truncate text-xs text-faint">
+            {endpoint.name !== `${endpoint.method} ${endpoint.path}` ? endpoint.name : ""}
+            {endpoint.requires_auth && <span className="ml-2">needs sign-in</span>}
+            {endpoint.missing_from_source && <span className="ml-2 text-warn">not in the last import</span>}
+            {endpoint.deprecated && <span className="ml-2">deprecated</span>}
+          </p>
+        </div>
+        <div className="col-start-2 text-sm md:col-start-auto">
+          {endpoint.monitor ? (
+            monitor ? (
+              <Link href={`/monitors/${monitor.id}`} className="hover:text-ice">
+                <StatusLabel status={monitor.status} paused={monitor.paused} />
+                {monitor.last_response_ms !== null && <span className="ml-6 block text-xs text-faint">{ms(monitor.last_response_ms)}</span>}
+              </Link>
+            ) : (
+              <span className="text-muted">Starts within a minute</span>
+            )
+          ) : (
+            <StatusLabel status="not_monitored" className="text-muted" />
+          )}
+        </div>
+        <div className="col-start-2 flex items-center gap-2 md:col-start-auto md:justify-end">
+          {safe && (
+            <Button onClick={() => check.mutate()} busy={check.isPending} disabled={hasPlaceholders(endpoint.path) && !endpoint.check_path}>
+              {check.isPending ? "Checking…" : "Check now"}
+            </Button>
+          )}
+          {can("developer") && safe && (
+            <Button onClick={() => toggleMonitor(!endpoint.monitor)} busy={update.isPending}>
+              {endpoint.monitor ? "Stop" : "Monitor"}
+            </Button>
+          )}
+          {can("developer") && (
+            <button
+              type="button"
+              aria-label={`Delete ${endpoint.method} ${endpoint.path}`}
+              disabled={remove.isPending}
+              className="px-2 text-sm text-faint transition-colors hover:text-bad disabled:opacity-50"
+              onClick={() => {
+                if (window.confirm(`Delete ${endpoint.method} ${endpoint.path}? Its check history is deleted too.`)) remove.mutate();
+              }}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
+
+      {askPath && (
+        <form
+          className="mt-3 flex flex-wrap items-end gap-3 md:pl-[4.5rem]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            update.mutate({ monitor: true, check_path: checkPath });
+          }}
+        >
+          <Field label="Real path to check" hint="The path has placeholders, so give one concrete example to call." className="w-full max-w-md">
+            {(id) => <Input id={id} code required value={checkPath} onChange={(e) => setCheckPath(e.target.value)} />}
+          </Field>
+          <Button type="submit" variant="primary" busy={update.isPending}>
+            Monitor this path
+          </Button>
+          <Button onClick={() => setAskPath(false)}>Cancel</Button>
+        </form>
+      )}
+
+      {check.isError && <p className="mt-2 text-sm md:pl-[4.5rem] text-bad">{errorText(check.error)}</p>}
+      {result && (
+        <p className={cx("mt-2 text-sm md:pl-[4.5rem]", result.outcome === "up" ? "text-ok" : result.outcome === "slow" ? "text-warn" : "text-bad")}>
+          {result.outcome === "up" ? "Working" : result.outcome === "slow" ? "Slow" : "Failed"}
+          {result.http_status !== null && `: HTTP ${result.http_status}`}
+          {result.response_ms !== null && ` in ${ms(result.response_ms)}`}
+          {result.error && <span className="text-muted">. {result.error}</span>}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function AddEndpoint({ projectUrl, onDone }: { projectUrl: string; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<EndpointCreate>({
+    method: "GET",
+    path: "",
+    name: "",
+    expected_status: 200,
+    requires_auth: false,
+    monitor: true,
+    check_path: null,
+  });
+  const safe = form.method === "GET" || form.method === "HEAD";
+  const needsPath = safe && form.monitor && hasPlaceholders(form.path);
+  const add = useMutation({
+    mutationFn: () =>
+      api<Endpoint>(`${projectUrl}/endpoints`, {
+        method: "POST",
+        body: { ...form, name: form.name || null, monitor: safe && form.monitor, check_path: needsPath ? form.check_path : null },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["endpoints", projectUrl] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      onDone();
+    },
+  });
+
+  return (
+    <Panel className="mb-6">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          add.mutate();
+        }}
+        className="grid gap-5 md:grid-cols-[8rem_1fr_1fr]"
+      >
+        <Field label="Method">
+          {(id) => (
+            <Select id={id} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as HttpMethod })}>
+              {METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Path">
+          {(id) => (
+            <Input id={id} code required placeholder="/orders/{id}" value={form.path} onChange={(e) => setForm({ ...form, path: e.target.value })} />
+          )}
+        </Field>
+        <Field label="Name (optional)">
+          {(id) => <Input id={id} maxLength={200} value={form.name ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+        </Field>
+        <Field label="Healthy answer" hint="The HTTP status a working endpoint returns.">
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              min={100}
+              max={599}
+              value={form.expected_status}
+              onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
+            />
+          )}
+        </Field>
+        <div className="grid content-end gap-3 md:col-span-2">
+          <Check
+            checked={form.requires_auth ?? false}
+            onChange={(v) => setForm({ ...form, requires_auth: v })}
+            label="Needs sign-in"
+            hint="Checks will use this project's credential."
+          />
+          <Check
+            checked={safe && (form.monitor ?? false)}
+            disabled={!safe}
+            onChange={(v) => setForm({ ...form, monitor: v })}
+            label="Monitor it"
+            hint={safe ? "Check it every 5 minutes." : "Only GET and HEAD endpoints can be checked: other methods change data."}
+          />
+        </div>
+        {needsPath && (
+          <Field label="Real path to check" hint="The path has placeholders, so give one concrete example." className="md:col-span-3">
+            {(id) => (
+              <Input id={id} code required placeholder="/orders/1" value={form.check_path ?? ""} onChange={(e) => setForm({ ...form, check_path: e.target.value })} />
+            )}
+          </Field>
+        )}
+        {add.isError && (
+          <Notice tone="error" className="md:col-span-3">
+            {errorText(add.error)}
+          </Notice>
+        )}
+        <div className="flex gap-2 md:col-span-3">
+          <Button type="submit" variant="primary" busy={add.isPending}>
+            Add endpoint
+          </Button>
+          <Button onClick={onDone}>Cancel</Button>
+        </div>
+      </form>
+    </Panel>
+  );
+}

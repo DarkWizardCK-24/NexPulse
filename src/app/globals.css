@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* NexPulse: a deep petrol instrument panel. Status colours are softened so a
+   screen full of green stays calm and red still stands out. */
+@theme {
+  --color-ink: #0e1d25;
+  --color-panel: #152a34;
+  --color-raised: #1b3542;
+  --color-line: #23404d;
+  --color-text: #e4ecee;
+  --color-muted: #8ba3ac;
+  --color-faint: #5d7a85;
+  --color-ice: #86d2e3;
+  --color-ok: #4cc38a;
+  --color-warn: #e3ae4a;
+  --color-bad: #ef6a5b;
+  --color-idle: #6f8792;
+
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-code: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-ink);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1; /* figures line up in every table */
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100dvh;
+  line-height: 1.5;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-ice) 35%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ice);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* The one orchestrated moment: the heartbeat strip draws in once, left to right. */
+@keyframes pulse-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.pulse-bar {
+  transform-origin: bottom;
+  transform-box: fill-box;
+  animation: pulse-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
