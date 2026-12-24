@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/brand/nexpulse-icon.svg" alt="NexPulse logo: a heartbeat line that draws an N and ends in a green live dot" width="88">
+
 # NexPulse
 
 ### Know the moment your API stops answering.

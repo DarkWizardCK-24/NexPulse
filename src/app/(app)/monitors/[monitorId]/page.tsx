@@ -4,15 +4,42 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { beatsFromHistory, PulseStrip } from "@/components/pulse";
-import { Button, Code, cx, EndpointName, Field, Figure, Input, Loading, Method, Notice, PageHeader, Panel, row, Section, Select, StatusLabel, statusTextColor, Tabs, td, th } from "@/components/ui";
+import { ResponseChart } from "@/components/charts";
+import { beatsFromHistory } from "@/components/pulse";
+import {
+  Button,
+  Card,
+  Code,
+  cx,
+  EndpointName,
+  Field,
+  Input,
+  Loading,
+  Meter,
+  Method,
+  Notice,
+  PageHeader,
+  Segmented,
+  Select,
+  Stat,
+  StatusLabel,
+  StatusMark,
+  statusTextColor,
+  tdFlush,
+  thFlush,
+} from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import { ago, dateTime, interval, ms, pct, until } from "@/lib/format";
+import { ago, dateTime, interval, ms, pct, STATUS_TEXT, until } from "@/lib/format";
 import { INTERVALS } from "@/lib/options";
 import type { CheckNowResult, CheckResult, Credential, History, MonitorDetail, MonitorUpdate } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 type Range = "24h" | "7d" | "30d";
+
+function uptimeTone(value: number | null): string {
+  if (value === null) return "text-muted";
+  return value >= 99.5 ? "text-ok" : value >= 95 ? "text-warn" : "text-bad";
+}
 
 export default function MonitorPage() {
   const { monitorId } = useParams<{ monitorId: string }>();
@@ -73,9 +100,9 @@ export default function MonitorPage() {
         }
       />
 
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        <p className={cx("text-[2rem] leading-none font-semibold tracking-[-0.02em]", statusTextColor[shownStatus])}>
-          <StatusLabel status={m.status} paused={m.paused} className="gap-3 [&>span:first-child]:size-3.5" />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-panel px-5 py-4 ring-1 ring-line">
+        <p className={cx("text-xl leading-none font-semibold tracking-[-0.01em]", statusTextColor[shownStatus])}>
+          <StatusLabel status={m.status} paused={m.paused} className="gap-3 [&>span:first-child]:size-3" />
         </p>
         <p className="text-muted">
           {m.paused ? "Checks are paused." : `Since ${dateTime(m.status_since)}. ${interval(m.interval_seconds)}, next ${until(m.next_check_at).toLowerCase()}.`}
@@ -92,29 +119,41 @@ export default function MonitorPage() {
         </Notice>
       )}
 
-      <dl className="mt-8 grid grid-cols-2 gap-6 rounded-xl bg-panel px-6 py-5 ring-1 ring-line md:grid-cols-5">
-        <Figure label="Uptime, 24 h" value={pct(m.uptime.last_24h)} />
-        <Figure label="7 days" value={pct(m.uptime.last_7d)} />
-        <Figure label="30 days" value={pct(m.uptime.last_30d)} />
-        <Figure label="Average, 24 h" value={ms(m.avg_response_ms_24h)} />
-        <Figure label="Last check" value={ms(m.last_response_ms)} sub={ago(m.last_checked_at)} />
+      <dl className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+        <Stat label="Uptime · 24 h" icon="shield" value={pct(m.uptime.last_24h)} tone={uptimeTone(m.uptime.last_24h)}>
+          <Meter value={m.uptime.last_24h} />
+        </Stat>
+        <Stat label="Uptime · 7 d" value={pct(m.uptime.last_7d)} tone={uptimeTone(m.uptime.last_7d)}>
+          <Meter value={m.uptime.last_7d} />
+        </Stat>
+        <Stat label="Uptime · 30 d" value={pct(m.uptime.last_30d)} tone={uptimeTone(m.uptime.last_30d)}>
+          <Meter value={m.uptime.last_30d} />
+        </Stat>
+        <Stat label="Avg response · 24 h" icon="bolt" value={ms(m.avg_response_ms_24h)} sub={`Slow above ${ms(m.degraded_after_ms)}`} />
+        <Stat
+          label="Last check"
+          icon="clock"
+          value={ms(m.last_response_ms)}
+          tone={m.last_response_ms !== null && m.last_response_ms > m.degraded_after_ms ? "text-warn" : undefined}
+          sub={`${m.last_http_status !== null ? `HTTP ${m.last_http_status} · ` : ""}${ago(m.last_checked_at)}`}
+        />
       </dl>
 
-      <Section
-        title="History"
+      <Card
+        className="mt-5"
+        title="Response time"
+        description={history.data ? `Average per ${history.data.bucket}, with uptime underneath` : undefined}
         actions={
-          <div className="w-56">
-            <Tabs
-              label="Period"
-              value={range}
-              onChange={setRange}
-              tabs={[
-                { id: "24h", label: "24 hours" },
-                { id: "7d", label: "7 days" },
-                { id: "30d", label: "30 days" },
-              ]}
-            />
-          </div>
+          <Segmented
+            label="Period"
+            value={range}
+            onChange={setRange}
+            options={[
+              { id: "24h", label: "24 h" },
+              { id: "7d", label: "7 d" },
+              { id: "30d", label: "30 d" },
+            ]}
+          />
         }
       >
         {history.isPending ? (
@@ -122,78 +161,96 @@ export default function MonitorPage() {
         ) : history.isError ? (
           <Notice tone="error">{errorText(history.error)}</Notice>
         ) : (
-          <PulseStrip
+          <ResponseChart
             beats={beatsFromHistory(history.data.buckets, range)}
-            label={`Health over the last ${range}`}
-            summary={`One bar per ${history.data.bucket}. Taller bars are slower; colour shows how many checks passed.`}
+            threshold={m.degraded_after_ms}
+            label={`Response time and uptime of this endpoint over the last ${range}`}
           />
         )}
-      </Section>
+      </Card>
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[1.5fr_1fr]">
-        <Section
-          title="Checks"
+      <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(20rem,1fr)]">
+        <Card
+          title="Recent checks"
+          description="The latest 30, newest first"
+          flush
           actions={
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" className="size-4 accent-[var(--color-ice)]" checked={failuresOnly} onChange={(e) => setFailuresOnly(e.target.checked)} />
-              Failures only
-            </label>
+            <Segmented
+              label="Which checks"
+              value={failuresOnly ? "failed" : "all"}
+              onChange={(v) => setFailuresOnly(v === "failed")}
+              options={[
+                { id: "all", label: "All" },
+                { id: "failed", label: "Failures" },
+              ]}
+            />
           }
         >
           {results.isPending ? (
             <Loading />
           ) : results.isError ? (
-            <Notice tone="error">{errorText(results.error)}</Notice>
+            <div className="p-5">
+              <Notice tone="error">{errorText(results.error)}</Notice>
+            </div>
           ) : results.data.length === 0 ? (
-            <p className="text-sm text-muted">{failuresOnly ? "No failed checks in the last 7 days." : "No checks yet."}</p>
+            <p className="px-5 py-6 text-sm text-muted">{failuresOnly ? "No failed checks in the last 7 days." : "No checks yet."}</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr>
-                  <th className={th}>When</th>
-                  <th className={th}>Result</th>
-                  <th className={cx(th, "text-right")}>Time</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.data.map((r) => (
-                  <tr key={r.checked_at} className={row}>
-                    <td className={cx(td, "whitespace-nowrap text-muted")}>
-                      {dateTime(r.checked_at)}
-                      {r.trigger === "manual" && <span className="ml-2 text-xs text-faint">by hand</span>}
-                    </td>
-                    <td className={td}>
-                      <span className={r.outcome === "up" ? "text-ok" : r.outcome === "slow" ? "text-warn" : "text-bad"}>
-                        {r.http_status !== null ? `HTTP ${r.http_status}` : r.outcome === "down" ? "No answer" : ""}
-                      </span>
-                      {r.error && <span className="block text-xs text-muted">{r.error}</span>}
-                    </td>
-                    <td className={cx(td, "text-right whitespace-nowrap")}>{r.response_ms !== null ? ms(r.response_ms) : ""}</td>
+            <div className="max-h-[32rem] overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 z-[1]">
+                  <tr>
+                    <th className={thFlush}>Result</th>
+                    <th className={thFlush}>When</th>
+                    <th className={cx(thFlush, "text-right")}>Time</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-line-soft">
+                  {results.data.map((r) => (
+                    <tr key={r.checked_at} className="hover:bg-raised/40">
+                      <td className={tdFlush}>
+                        <span
+                          className={cx(
+                            "inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-code text-xs ring-1 ring-inset",
+                            r.outcome === "up" ? "bg-ok/10 text-ok ring-ok/25" : r.outcome === "slow" ? "bg-warn/10 text-warn ring-warn/25" : "bg-bad/12 text-bad ring-bad/30",
+                          )}
+                        >
+                          {r.http_status !== null ? r.http_status : "ERR"}
+                          <span className="font-sans">{r.outcome === "up" ? "OK" : r.outcome === "slow" ? "Slow" : "Failed"}</span>
+                        </span>
+                        {r.error && <span className="mt-1 block text-xs text-muted">{r.error}</span>}
+                      </td>
+                      <td className={cx(tdFlush, "whitespace-nowrap text-muted")}>
+                        {dateTime(r.checked_at)}
+                        {r.trigger === "manual" && <span className="ml-2 rounded bg-raised px-1.5 py-0.5 text-[11px] text-muted">manual</span>}
+                      </td>
+                      <td className={cx(tdFlush, "text-right whitespace-nowrap tabular-nums")}>{r.response_ms !== null ? ms(r.response_ms) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-        </Section>
+        </Card>
 
-        <div>
-          <Section title="Status changes">
+        <div className="grid content-start gap-5">
+          <Card title="Status changes" flush>
             {m.recent_changes.length === 0 ? (
-              <p className="text-sm text-muted">No changes yet.</p>
+              <p className="px-5 py-4 text-sm text-muted">No changes yet.</p>
             ) : (
-              <ol>
+              <ol className="px-5 py-2">
                 {m.recent_changes.map((c) => (
-                  <li key={c.changed_at} className="border-t border-line py-2.5 text-sm">
-                    <StatusLabel status={c.to_status} />
+                  <li key={c.changed_at} className="relative border-l border-line-soft py-2.5 pl-5 text-sm">
+                    <StatusMark status={c.to_status} className="absolute top-[1.05rem] -left-[5.5px] ring-4 ring-panel" />
+                    <span className={statusTextColor[c.to_status]}>{STATUS_TEXT[c.to_status]}</span>
                     <span className="mt-0.5 block text-xs text-faint">
                       {dateTime(c.changed_at)}
-                      {c.reason && `: ${c.reason}`}
+                      {c.reason && ` · ${c.reason}`}
                     </span>
                   </li>
                 ))}
               </ol>
             )}
-          </Section>
+          </Card>
           {can("developer") && <MonitorSettings monitor={m} onSave={(body) => update.mutateAsync(body)} />}
         </div>
       </div>
@@ -243,8 +300,7 @@ function MonitorSettings({ monitor, onSave }: { monitor: MonitorDetail; onSave: 
     };
 
   return (
-    <Section title="Check settings" className="mt-10">
-      <Panel>
+    <Card title="Check settings">
         <form onSubmit={submit} className="grid gap-4">
           <Field label="How often">
             {(id) => (
@@ -284,7 +340,6 @@ function MonitorSettings({ monitor, onSave }: { monitor: MonitorDetail; onSave: 
             </Button>
           </div>
         </form>
-      </Panel>
-    </Section>
+    </Card>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Logo } from "@/components/logo";
 import { SignInForm } from "./sign-in-form";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -9,15 +10,8 @@ const BEATS = [34, 38, 31, 42, 36, 40, 33, 30, 45, 39, 35, 41, 37, 32, 44, 38, 3
 
 function Brand() {
   return (
-    <p className="relative flex items-center gap-2.5 text-[1.1rem] font-semibold tracking-[-0.02em]">
-      <span className="grid size-8 place-items-center rounded-lg bg-ice/10 text-ice ring-1 ring-ice/30">
-        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" className="size-[18px]">
-          <path d="M2.5 10h3.5l2-4.5 3.5 9 2-4.5h4" />
-        </svg>
-      </span>
-      <span>
-        Nex<span className="text-ice">Pulse</span>
-      </span>
+    <p className="relative">
+      <Logo size="lg" live />
     </p>
   );
 }

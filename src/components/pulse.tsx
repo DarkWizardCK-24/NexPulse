@@ -1,99 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { cx } from "@/components/ui";
 import { ms, pct, plural } from "@/lib/format";
 import type { HistoryBucket, SeriesPoint } from "@/lib/types";
 
-/** One bar of the heartbeat strip: a time window of health checks. */
+/** One time window of health checks: a bucket on the response chart. */
 export type Beat = {
   key: string;
   label: string; // "14:00 to 15:00", "21 Dec"
+  tick: string; // short axis label: "14:00", "21 Dec"
   checks: number;
   uptime: number | null;
   avgMs: number | null;
 };
 
-function tone(beat: Beat): string {
-  if (beat.checks === 0 || beat.uptime === null) return "bg-line/70";
-  if (beat.uptime >= 99.5) return "bg-ok";
-  if (beat.uptime >= 95) return "bg-warn";
-  return "bg-bad";
-}
-
-function describe(beat: Beat): string {
+export function describe(beat: Beat): string {
   if (beat.checks === 0) return `${beat.label}: no checks`;
   const speed = beat.avgMs !== null ? `, average ${ms(beat.avgMs)}` : ", every check failed";
   return `${beat.label}: ${pct(beat.uptime)} up${speed}, ${plural(beat.checks, "check")}`;
 }
 
-/**
- * Bar height is response time (taller = slower), colour is uptime.
- * Hover, or focus and use the arrow keys, to read a bar.
- */
-export function PulseStrip({
-  beats,
-  height = 120,
-  label,
-  summary,
-}: {
-  beats: Beat[];
-  height?: number;
-  label: string;
-  summary?: React.ReactNode;
-}) {
-  const [active, setActive] = useState<number | null>(null);
-  const slowest = Math.max(1, ...beats.map((b) => b.avgMs ?? 0));
-  const shown = active !== null ? beats[active] : null;
-
-  function onKey(event: React.KeyboardEvent) {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const step = event.key === "ArrowRight" ? 1 : -1;
-    setActive((current) => Math.min(beats.length - 1, Math.max(0, (current ?? beats.length) + step)));
-  }
-
-  return (
-    <figure>
-      <figcaption aria-live="polite" className="mb-3 min-h-5 text-sm text-muted">
-        {shown ? describe(shown) : summary}
-      </figcaption>
-      <div
-        role="img"
-        aria-label={`${label}. ${beats.map(describe).join(". ")}`}
-        tabIndex={0}
-        onKeyDown={onKey}
-        onBlur={() => setActive(null)}
-        onMouseLeave={() => setActive(null)}
-        className="scope flex items-end gap-[3px] rounded-lg px-1.5 pt-3 pb-1.5 ring-1 ring-line-soft"
-        style={{ height, backgroundSize: `calc(100% / ${beats.length}) 25%` }}
-      >
-        {beats.map((beat, index) => {
-          const allFailed = beat.checks > 0 && beat.avgMs === null;
-          const size = beat.checks === 0 ? 0.06 : allFailed ? 1 : Math.max(0.12, (beat.avgMs ?? 0) / slowest);
-          return (
-            <div
-              key={beat.key}
-              onMouseEnter={() => setActive(index)}
-              className="flex h-full min-w-0 flex-1 items-end"
-            >
-              <div
-                className={cx(
-                  "pulse-bar w-full rounded-[3px] transition-opacity",
-                  tone(beat),
-                  active !== null && active !== index && "opacity-45",
-                )}
-                style={{ height: `${size * 100}%`, animationDelay: `${index * 16}ms` }}
-              />
-            </div>
-          );
-        })}
-      </div>
-    </figure>
-  );
-}
-
 const hourLabel = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const tickDay = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 const dayLabel = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 function hourRange(start: Date): string {
@@ -112,6 +39,7 @@ export function beatsFromSeries(series: SeriesPoint[]): Beat[] {
     return {
       key: String(start.getTime()),
       label: hourRange(start),
+      tick: hourLabel.format(start),
       checks: point?.checks ?? 0,
       uptime: point?.uptime ?? null,
       avgMs: point?.avg_ms ?? null,
@@ -135,6 +63,7 @@ export function beatsFromHistory(buckets: HistoryBucket[], range: "24h" | "7d" |
     return {
       key: String(start.getTime()),
       label: dayLabel.format(start),
+      tick: tickDay.format(start),
       checks: bucket?.checks ?? 0,
       uptime: bucket?.uptime ?? null,
       avgMs: bucket?.avg_ms ?? null,

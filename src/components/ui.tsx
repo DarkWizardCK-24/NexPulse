@@ -102,8 +102,8 @@ export const statusTextColor: Record<AnyStatus, string> = {
 type Variant = "primary" | "quiet" | "danger";
 
 const BUTTON: Record<Variant, string> = {
-  primary: "bg-ice text-ink hover:bg-[#a5e0ec] font-medium shadow-[0_0_0_1px_rgba(127,211,230,0.25),0_6px_20px_-8px_rgba(127,211,230,0.55)]",
-  quiet: "bg-panel text-text ring-1 ring-inset ring-line hover:bg-raised hover:ring-[#2a4b58]",
+  primary: "bg-ice text-on-accent hover:bg-ice/88 font-medium shadow-sm shadow-ice/30",
+  quiet: "bg-panel text-text ring-1 ring-inset ring-line hover:bg-raised hover:ring-line-strong",
   danger: "text-bad ring-1 ring-inset ring-bad/40 hover:bg-bad/10",
 };
 
@@ -155,7 +155,7 @@ export function LinkButton({
 // --- Forms -----------------------------------------------------------------------------
 
 const CONTROL =
-  "w-full rounded-lg bg-deep px-3 py-2 text-sm ring-1 ring-inset ring-line transition-shadow placeholder:text-faint hover:ring-[#2a4b58] focus:outline-none focus:ring-2 focus:ring-ice disabled:opacity-60";
+  "w-full rounded-lg bg-deep px-3 py-2 text-sm ring-1 ring-inset ring-line transition-shadow placeholder:text-faint hover:ring-line-strong focus:outline-none focus:ring-2 focus:ring-ice disabled:opacity-60";
 
 export function Field({
   label,
@@ -279,7 +279,7 @@ export function Section({
   );
 }
 
-const SURFACE = "rounded-xl bg-panel ring-1 ring-line shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_10px_30px_-18px_rgba(0,0,0,0.7)]";
+const SURFACE = "rounded-xl bg-panel ring-1 ring-line shadow-surface";
 
 export function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
   return <div className={cx(SURFACE, "p-5", className)}>{children}</div>;
@@ -386,6 +386,76 @@ export function Figure({ label, value, tone, sub, extra }: { label: string; valu
   );
 }
 
+/** A metric tile: label, one big number, and room for a small visual underneath. */
+export function Stat({
+  label,
+  value,
+  tone,
+  sub,
+  icon,
+  children,
+  className,
+}: {
+  label: string;
+  value: React.ReactNode;
+  tone?: string;
+  sub?: React.ReactNode;
+  icon?: IconName;
+  children?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cx(SURFACE, "flex min-w-0 flex-col p-4", className)}>
+      <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
+        {icon && <Icon name={icon} className="size-3.5 text-faint" />}
+        {label}
+      </dt>
+      <dd className={cx("mt-2.5 text-[1.75rem] leading-none font-semibold tracking-tight", tone)}>{value}</dd>
+      {sub && <dd className="mt-1.5 text-xs text-faint">{sub}</dd>}
+      {children && <dd className="mt-auto pt-3">{children}</dd>}
+    </div>
+  );
+}
+
+/** A compact segmented control for ranges and filters. */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className,
+}: {
+  options: { id: T; label: string; count?: number; tone?: string }[];
+  value: T;
+  onChange: (id: T) => void;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cx("inline-flex rounded-lg bg-deep p-0.5 ring-1 ring-inset ring-line", className)}>
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.id)}
+            className={cx(
+              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+              on ? "bg-raised text-text shadow-sm ring-1 ring-line" : "text-muted hover:text-text",
+            )}
+          >
+            {o.label}
+            {o.count !== undefined && <span className={cx("tabular-nums", on ? o.tone ?? "text-muted" : "text-faint")}>{o.count}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Method({ method }: { method: string }) {
   const color: Record<string, string> = {
     GET: "text-ok",
@@ -456,8 +526,11 @@ export function Pager({ page, pageSize, total, onPage }: { page: number; pageSiz
 }
 
 /** Table cell classes shared by every list. */
-export const th = "px-3 py-2.5 text-left text-xs font-medium text-faint first:pl-0 last:pr-0";
+export const th = "px-3 py-2.5 text-left text-[11px] font-medium tracking-wide text-faint uppercase first:pl-0 last:pr-0";
 export const td = "px-3 py-3 align-middle first:pl-0 last:pr-0";
+/** Edge-to-edge table cells for tables inside a flush Card. */
+export const thFlush = "bg-deep/60 px-3 py-2.5 text-left text-[11px] font-medium tracking-wide text-faint uppercase first:pl-5 last:pr-5";
+export const tdFlush = "px-3 py-3 align-middle first:pl-5 last:pr-5";
 export const row = "border-t border-line";
 
 /** Endpoint names are either "GET /path" (shown as code) or a readable summary from the API's docs. */
@@ -486,6 +559,13 @@ const ICONS = {
   check: "M4.5 10.5l3.5 3.5 7.5-8",
   signout: "M8 4H4.5v12H8M12 6.5L15.5 10 12 13.5M15.5 10H8",
   refresh: "M15.5 8A6 6 0 004.6 7M4.5 12a6 6 0 0010.9 1M4.5 3.5V7H8M15.5 16.5V13H12",
+  monitors: "M3 4.5h14v4.5H3zM3 11h14v4.5H3zM6 6.75h.1M6 13.25h.1M9 6.75h5M9 13.25h5",
+  search: "M9 15a6 6 0 100-12 6 6 0 000 12zM13.5 13.5L17 17",
+  clock: "M10 17a7 7 0 100-14 7 7 0 000 14zM10 6.5V10l2.5 1.5",
+  bolt: "M11 2.5L4.5 11h5l-1 6.5L15 9h-5z",
+  sun: "M10 13.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM10 2.5V4M10 16v1.5M2.5 10H4M16 10h1.5M4.7 4.7l1.06 1.06M14.24 14.24l1.06 1.06M4.7 15.3l1.06-1.06M14.24 5.76l1.06-1.06",
+  moon: "M16.5 12.2A6.5 6.5 0 017.8 3.5a6.75 6.75 0 108.7 8.7z",
+  shield: "M10 2.5l6 2.5v4.5c0 3.7-2.6 6.4-6 8-3.4-1.6-6-4.3-6-8V5zM7.2 10l2 2 3.8-4",
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, StatusMark, StatusPill, Tabs } from "@/components/ui";
+import { Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, Segmented, StatusMark, tdFlush, thFlush } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime, duration } from "@/lib/format";
 import type { Incident, Page } from "@/lib/types";
@@ -28,14 +28,15 @@ export default function IncidentsPage() {
         title="Incidents"
         description="An incident opens when a monitored endpoint goes down and closes when it recovers. You get an email for both."
       />
-      <Tabs
+      <Segmented
+        className="mb-4"
         label="Which incidents"
         value={filter}
         onChange={(next) => {
           setFilter(next);
           setPage(1);
         }}
-        tabs={[
+        options={[
           { id: "active", label: "Open" },
           { id: "resolved", label: "Resolved" },
           { id: "all", label: "All" },
@@ -52,32 +53,62 @@ export default function IncidentsPage() {
       ) : (
         <>
           <Card flush>
-          <ul className="divide-y divide-line-soft">
-            {incidents.data.items.map((incident) => (
-              <li key={incident.id} className="relative">
-                {incident.status !== "resolved" && <span aria-hidden className="absolute top-0 bottom-0 left-0 w-0.5 bg-bad" />}
-                <Link href={`/incidents/${incident.id}`} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-5 py-3.5 transition-colors hover:bg-raised/50">
-                  {incident.status === "resolved" ? <StatusMark status="operational" /> : <LiveDot tone={incident.status === "acknowledged" ? "warn" : "bad"} />}
-                  <span className="min-w-0 flex-1 basis-72">
-                    <EndpointName name={incident.endpoint_name} />
-                    <span className="block text-xs text-faint">
-                      {incident.project_name} ({incident.environment})
-                      {incident.cause && `: ${incident.cause}`}
-                    </span>
-                  </span>
-                  <span className={cx("text-sm", incident.status === "resolved" ? "text-muted" : "text-bad")}>
-                    {incident.status === "resolved"
-                      ? `Down for ${duration(incident.duration_seconds)}`
-                      : `Down ${duration(incident.duration_seconds)} so far`}
-                    {incident.status === "acknowledged" && <StatusPill status="degraded" className="ml-2">Acknowledged</StatusPill>}
-                  </span>
-                  <span className="w-36 text-right text-sm text-faint" title={dateTime(incident.started_at)}>
-                    {ago(incident.started_at)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[52rem] text-sm">
+                <thead>
+                  <tr>
+                    <th className={thFlush}>State</th>
+                    <th className={thFlush}>Endpoint</th>
+                    <th className={thFlush}>Project</th>
+                    <th className={cx(thFlush, "text-right")}>Duration</th>
+                    <th className={cx(thFlush, "text-right")}>Started</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-soft">
+                  {incidents.data.items.map((incident) => {
+                    const live = incident.status !== "resolved";
+                    return (
+                      <tr key={incident.id} className={cx("transition-colors hover:bg-raised/40", live && "bg-bad/[0.04]")}>
+                        <td className={cx(tdFlush, "relative w-40")}>
+                          {live && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-bad" />}
+                          <span
+                            className={cx(
+                              "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset",
+                              incident.status === "open"
+                                ? "bg-bad/14 text-bad ring-bad/30"
+                                : incident.status === "acknowledged"
+                                  ? "bg-warn/12 text-warn ring-warn/25"
+                                  : "bg-raised text-muted ring-line",
+                            )}
+                          >
+                            {live ? <LiveDot tone={incident.status === "acknowledged" ? "warn" : "bad"} /> : <StatusMark status="operational" className="size-2" />}
+                            {incident.status === "open" ? "Open" : incident.status === "acknowledged" ? "Acknowledged" : "Resolved"}
+                          </span>
+                        </td>
+                        <td className={cx(tdFlush, "max-w-[26rem]")}>
+                          <Link href={`/incidents/${incident.id}`} className="hover:text-ice">
+                            <EndpointName name={incident.endpoint_name} className="break-words" />
+                          </Link>
+                          {incident.cause && <span className="mt-0.5 block truncate text-xs text-faint">{incident.cause}</span>}
+                        </td>
+                        <td className={tdFlush}>
+                          <span className="block">{incident.project_name}</span>
+                          <span className="block text-xs text-faint capitalize">{incident.environment}</span>
+                        </td>
+                        <td className={cx(tdFlush, "text-right whitespace-nowrap tabular-nums", live ? "text-bad" : "text-muted")}>
+                          {duration(incident.duration_seconds)}
+                          {live && <span className="block text-xs text-faint">and counting</span>}
+                        </td>
+                        <td className={cx(tdFlush, "text-right whitespace-nowrap text-muted")} title={dateTime(incident.started_at)}>
+                          {ago(incident.started_at)}
+                          <span className="block text-xs text-faint">{dateTime(incident.started_at)}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </Card>
           <Pager page={page} pageSize={25} total={incidents.data.total} onPage={setPage} />
         </>

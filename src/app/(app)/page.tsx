@@ -1,12 +1,88 @@
 "use client";
 
 import Link from "next/link";
-import { beatsFromSeries, PulseStrip } from "@/components/pulse";
+import { useQuery } from "@tanstack/react-query";
+import { Distribution, ResponseChart, Sparkline } from "@/components/charts";
+import { beatsFromSeries } from "@/components/pulse";
 import { useDashboard } from "@/components/shell";
-import { Card, CardLink, cx, Empty, EndpointName, Figure, LinkButton, LiveDot, Loading, Meter, Notice, StatusMark, StatusPill, statusTextColor } from "@/components/ui";
-import { errorText } from "@/lib/api";
+import {
+  Card,
+  CardLink,
+  cx,
+  Empty,
+  EndpointName,
+  Icon,
+  LinkButton,
+  LiveDot,
+  Loading,
+  Meter,
+  Method,
+  Notice,
+  Stat,
+  StatusMark,
+  StatusPill,
+  statusTextColor,
+} from "@/components/ui";
+import { api, errorText } from "@/lib/api";
 import { ago, duration, ms, pct, plural, STATUS_TEXT } from "@/lib/format";
-import type { Dashboard, Status } from "@/lib/types";
+import type { Dashboard, Monitor, Page, Status } from "@/lib/types";
+import { useWorkspace } from "@/lib/workspace";
+
+function uptimeTone(value: number | null): string {
+  if (value === null) return "text-muted";
+  return value >= 99.5 ? "text-ok" : value >= 95 ? "text-warn" : "text-bad";
+}
+
+/** The monitors most worth a look right now: the API lists the worst first. */
+function WatchList() {
+  const { base } = useWorkspace();
+  const monitors = useQuery({
+    queryKey: ["monitors", base, "watch"],
+    queryFn: () => api<Page<Monitor>>(`${base}/monitors`, { query: { page_size: 6 } }),
+    refetchInterval: 30_000,
+  });
+  const items = monitors.data?.items ?? [];
+  const troubled = items.filter((m) => !m.paused && (m.status === "down" || m.status === "degraded")).length;
+  return (
+    <Card
+      title={troubled ? "Needs attention" : "Monitors"}
+      description={troubled ? `${plural(troubled, "endpoint")} failing or slow` : "Worst first, all passing"}
+      actions={<CardLink href="/monitors">All monitors</CardLink>}
+      flush
+    >
+      {monitors.isPending ? (
+        <Loading />
+      ) : monitors.isError ? (
+        <div className="p-5">
+          <Notice tone="error">{errorText(monitors.error)}</Notice>
+        </div>
+      ) : (
+        <ul className="divide-y divide-line-soft">
+          {items.map((m) => (
+            <li key={m.id}>
+              <Link href={`/monitors/${m.id}`} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-raised/50">
+                <StatusMark status={m.paused ? "paused" : m.status} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline gap-2">
+                    <Method method={m.method} />
+                    <EndpointName name={m.endpoint_name.replace(/^[A-Z]+ (?=\/)/, "")} className="truncate" />
+                  </span>
+                  <span className="block truncate text-xs text-faint">{m.project_name}</span>
+                </span>
+                <span className="text-right text-xs tabular-nums">
+                  <span className={cx("block", m.last_response_ms !== null && m.last_response_ms > m.degraded_after_ms ? "text-warn" : "text-text")}>
+                    {m.last_response_ms !== null ? ms(m.last_response_ms) : "—"}
+                  </span>
+                  <span className="block text-faint">{ago(m.last_checked_at)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 function headline(d: Dashboard): { text: string; tone: string } {
   const t = d.totals;
@@ -66,78 +142,116 @@ export default function OverviewPage() {
   const beats = beatsFromSeries(d.response_time_24h);
   const active = d.incidents.recent.filter((i) => i.status !== "resolved");
   const overall: Status = d.totals.failed > 0 ? "down" : d.totals.degraded > 0 ? "degraded" : d.totals.working > 0 ? "operational" : "unknown";
+  const lastOutage = d.incidents.recent[0];
+  const banner = {
+    down: "border-bad/40 bg-bad/[0.07]",
+    degraded: "border-warn/40 bg-warn/[0.06]",
+    operational: "border-ok/30 bg-ok/[0.05]",
+    unknown: "border-line bg-panel",
+  }[overall];
 
   return (
     <>
-      <section className="overflow-hidden rounded-2xl bg-panel ring-1 ring-line shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_20px_50px_-30px_rgba(0,0,0,0.8)]">
-        <div className="relative p-6 md:p-8">
-          <div
-            aria-hidden
-            className={cx(
-              "pointer-events-none absolute -top-24 -left-16 h-56 w-[32rem] rounded-full opacity-[0.13] blur-3xl",
-              overall === "down" ? "bg-bad" : overall === "degraded" ? "bg-warn" : "bg-ok",
-            )}
-          />
-          <div className="relative flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <StatusPill status={overall}>{overall === "operational" ? "All working" : undefined}</StatusPill>
-              <h1 className={cx("mt-4 max-w-[24ch] text-[2.1rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance md:text-[2.75rem]", tone)}>
-                {text}
-              </h1>
-              <p className="mt-2 text-sm text-muted">
-                {plural(d.totals.monitored, "monitored endpoint")} across {plural(d.totals.projects, "project")}
-                {d.totals.paused > 0 && `, ${d.totals.paused} paused`}
-              </p>
-            </div>
-          </div>
-          {!d.system.worker_running && (
-            <Notice tone="warn" className="relative mt-5">
-              Background checks aren&apos;t running, so these results are getting older.{" "}
-              <Link href="/system" className="underline underline-offset-4">
-                See NexPulse health
-              </Link>
-            </Notice>
+      <h1 className="sr-only">Overview</h1>
+      <section className={cx("flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border px-5 py-4", banner)}>
+        <span
+          className={cx(
+            "grid size-10 shrink-0 place-items-center rounded-lg ring-1",
+            overall === "down" ? "bg-bad/15 text-bad ring-bad/30" : overall === "degraded" ? "bg-warn/15 text-warn ring-warn/30" : "bg-ok/12 text-ok ring-ok/25",
           )}
-
-          <div className="relative mt-8">
-            <PulseStrip
-              beats={beats}
-              height={160}
-              label="Health of all monitored endpoints over the last 24 hours"
-              summary="Last 24 hours, one bar per hour. Taller bars are slower; colour shows how many checks passed."
-            />
-            <div className="mt-2 flex justify-between text-xs text-faint">
-              <span>24 hours ago</span>
-              <span>Now</span>
-            </div>
-          </div>
+        >
+          <Icon name={overall === "operational" ? "shield" : "alert"} className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className={cx("text-lg leading-tight font-semibold tracking-[-0.01em]", tone)}>{text}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {plural(d.totals.monitored, "monitored endpoint")} across {plural(d.totals.projects, "project")}
+            {d.totals.paused > 0 && `, ${d.totals.paused} paused`}
+          </p>
         </div>
-
-        <dl className="grid grid-cols-2 border-t border-line-soft bg-deep/50 md:grid-cols-4 [&>div]:border-line-soft [&>div]:px-6 [&>div]:py-5 [&>div:nth-child(odd)]:border-r md:[&>div]:border-r md:[&>div:last-child]:border-r-0 [&>div:nth-child(-n+2)]:border-b md:[&>div:nth-child(-n+2)]:border-b-0">
-          <Figure label="Uptime, 24 hours" value={pct(d.uptime_24h)} extra={<Meter value={d.uptime_24h} className="mt-3" />} />
-          <Figure label="Average response" value={ms(d.avg_response_ms_24h)} sub="per check, last 24 hours" />
-          <Figure
-            label="Open incidents"
-            value={d.incidents.open}
-            tone={d.incidents.open > 0 ? "text-bad" : "text-ok"}
-            sub={d.incidents.open > 0 ? "needs attention" : "nothing open"}
-          />
-          <Figure label="Monitored" value={`${d.totals.monitored} of ${d.totals.endpoints}`} sub="endpoints" />
-        </dl>
+        <div className="flex gap-2">
+          {d.incidents.open > 0 && (
+            <LinkButton href="/incidents" variant="danger">
+              {plural(d.incidents.open, "open incident")}
+            </LinkButton>
+          )}
+          <LinkButton href={overall === "operational" ? "/monitors" : `/monitors?status=${overall}`}>View monitors</LinkButton>
+        </div>
       </section>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+      {!d.system.worker_running && (
+        <Notice tone="warn" className="mt-4">
+          Background checks aren&apos;t running, so these results are getting older.{" "}
+          <Link href="/system" className="underline underline-offset-4">
+            See NexPulse health
+          </Link>
+        </Notice>
+      )}
+
+      <dl className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Stat label="Uptime · 24 h" icon="shield" value={pct(d.uptime_24h)} tone={uptimeTone(d.uptime_24h)} sub="checks that passed">
+          <Sparkline values={beats.map((b) => b.uptime)} className="h-8 w-full" tone="ok" />
+        </Stat>
+        <Stat label="Avg response · 24 h" icon="bolt" value={ms(d.avg_response_ms_24h)} sub="mean across all checks">
+          <Sparkline values={beats.map((b) => b.avgMs)} className="h-8 w-full" floor={0} />
+        </Stat>
+        <Stat
+          label="Open incidents"
+          icon="incidents"
+          value={d.incidents.open}
+          tone={d.incidents.open > 0 ? "text-bad" : "text-text"}
+          sub={lastOutage ? `Last outage ${ago(lastOutage.started_at).toLowerCase()}` : "No outages recorded"}
+        >
+          <div className="flex items-center gap-2 text-xs text-muted">
+            {d.incidents.open > 0 ? <LiveDot tone="bad" /> : <StatusMark status="operational" className="size-2" />}
+            {d.incidents.open > 0 ? "Needs attention" : "All clear"}
+          </div>
+        </Stat>
+        <Stat label="Monitors" icon="monitors" value={<>{d.totals.working}<span className="text-base font-medium text-faint"> / {d.totals.monitored} up</span></>} sub={`${d.totals.endpoints} endpoints registered`}>
+          <Distribution
+            slices={[
+              { key: "up", label: "up", count: d.totals.working, color: "bg-ok" },
+              { key: "deg", label: "slow", count: d.totals.degraded, color: "bg-warn" },
+              { key: "down", label: "down", count: d.totals.failed, color: "bg-bad" },
+              { key: "wait", label: "waiting", count: d.totals.unknown, color: "bg-idle" },
+              { key: "paused", label: "paused", count: d.totals.paused, color: "bg-line" },
+            ]}
+          />
+        </Stat>
+      </dl>
+
+      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+        <Card
+          title="Response time"
+          description="Average per hour across every monitored endpoint, last 24 hours"
+          actions={
+            <span className="flex items-center gap-3 text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="h-0.5 w-3 rounded-full bg-ice" /> Avg response
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden className="size-2 rounded-[2px] bg-ok/80" /> Uptime per hour
+              </span>
+            </span>
+          }
+        >
+          <ResponseChart beats={beats} height={270} label="Average response time and uptime of all monitored endpoints over the last 24 hours" />
+        </Card>
+        <WatchList />
+      </div>
+
+      <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1.35fr_1fr]">
         <Card title="Projects" actions={<CardLink href="/projects">All projects</CardLink>} flush>
           <ul className="divide-y divide-line-soft">
             {d.projects.map((p) => (
               <li key={p.id}>
-                <Link href={`/projects/${p.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-raised/50 sm:grid-cols-[1fr_auto_7rem]">
+                <Link href={`/projects/${p.id}`} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3 transition-colors hover:bg-raised/50 sm:grid-cols-[1fr_auto_7rem]">
                   <span className="flex min-w-0 items-center gap-3">
                     <StatusMark status={p.status} />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{p.name}</span>
-                      <span className="block text-xs text-faint capitalize">
-                        {p.environment}, {p.monitored} of {plural(p.endpoints, "endpoint")} watched
+                      <span className="block text-xs text-faint">
+                        <span className="capitalize">{p.environment}</span> · {p.monitored} of {plural(p.endpoints, "endpoint")} watched
                       </span>
                     </span>
                   </span>
@@ -147,7 +261,7 @@ export default function OverviewPage() {
                   <span className="col-span-2 sm:col-span-1">
                     {p.monitored > 0 ? (
                       <>
-                        <span className="block text-right text-xs text-muted">{pct(p.uptime_24h)}</span>
+                        <span className="block text-right text-xs text-muted tabular-nums">{pct(p.uptime_24h)}</span>
                         <Meter value={p.uptime_24h} className="mt-1" />
                       </>
                     ) : (
@@ -160,7 +274,7 @@ export default function OverviewPage() {
           </ul>
         </Card>
 
-        <div className="grid content-start gap-6">
+        <div className="grid content-start gap-5">
           <Card
             title={active.length ? "Happening now" : "Recent incidents"}
             actions={<CardLink href="/incidents">All incidents</CardLink>}
