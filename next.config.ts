@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-// The browser only ever talks to this app. Calls to /api/* and /health/* are passed
+// The browser only ever talks to this app. Calls to /api/*, /health, /docs and /openapi.json are passed
 // on to the NexPulse API, so there is no CORS to configure and one address to host.
 // (Routes this app defines itself, like /api/dev-token, are matched first.)
 const backend = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
@@ -27,7 +27,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${backend}/api/:path*` },
+      { source: "/health", destination: `${backend}/health` },
       { source: "/health/:path*", destination: `${backend}/health/:path*` },
+      // The API's interactive docs, reachable from this address too (off if the API sets API_DOCS=false).
+      { source: "/docs", destination: `${backend}/docs` },
+      { source: "/openapi.json", destination: `${backend}/openapi.json` },
     ];
   },
   async headers() {
