@@ -77,6 +77,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/", label: "Overview", icon: "overview" },
       { href: "/monitors", label: "Monitors", icon: "monitors" },
       { href: "/incidents", label: "Incidents", icon: "incidents" },
+      { href: "/reports", label: "Reports", icon: "report" },
     ],
   },
   {
@@ -105,6 +106,7 @@ const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
 const TITLES: [string, string][] = [
   ["/monitors", "Monitors"],
   ["/incidents", "Incidents"],
+  ["/reports", "Reports"],
   ["/projects", "Projects"],
   ["/settings", "Alerts & settings"],
   ["/system", "NexPulse health"],

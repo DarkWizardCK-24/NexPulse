@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { type Beat, describe } from "@/components/pulse";
 import { cx } from "@/components/ui";
@@ -291,5 +292,140 @@ export function Distribution({ slices, className }: { slices: Slice[]; className
         ))}
       </ul>
     </div>
+  );
+}
+
+// --- Donut -------------------------------------------------------------------------------
+
+export type DonutSlice = { key: string; label: string; count: number; color: string };
+
+/**
+ * Parts of a whole as a ring (status counts, check outcomes). Hover or focus a slice to read
+ * it in the middle; the legend beside it names every slice, so colour is never the only cue.
+ */
+export function Donut({
+  slices,
+  label,
+  centerLabel,
+  size = 132,
+  legend = true,
+  className,
+}: {
+  slices: DonutSlice[];
+  label: string;
+  centerLabel: string;
+  size?: number;
+  legend?: boolean;
+  className?: string;
+}) {
+  const [active, setActive] = useState<string | null>(null);
+  const total = slices.reduce((sum, s) => sum + s.count, 0);
+  const shown = slices.filter((s) => s.count > 0);
+  const r = 40;
+  const circumference = 2 * Math.PI * r;
+  const gap = shown.length > 1 ? 1.6 : 0; // surface gap between slices
+  let offset = 0;
+  const current = shown.find((s) => s.key === active);
+
+  return (
+    <figure className={cx("flex flex-wrap items-center gap-x-6 gap-y-4", className)}>
+      <figcaption className="sr-only">
+        {label}: {shown.map((s) => `${s.count} ${s.label}`).join(", ") || "no data"}
+      </figcaption>
+      <div className="relative shrink-0" style={{ width: size, height: size }}>
+        <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
+          <circle cx="50" cy="50" r={r} fill="none" strokeWidth="11" className="stroke-line-soft" />
+          {total > 0 &&
+            shown.map((s) => {
+              const length = (s.count / total) * circumference;
+              const dash = Math.max(length - gap, 0.5);
+              const el = (
+                <circle
+                  key={s.key}
+                  cx="50"
+                  cy="50"
+                  r={r}
+                  fill="none"
+                  strokeWidth={active === s.key ? 13 : 11}
+                  strokeDasharray={`${dash} ${circumference - dash}`}
+                  strokeDashoffset={-offset}
+                  className={cx("cursor-pointer transition-[stroke-width,opacity]", s.color, active && active !== s.key && "opacity-40")}
+                  onMouseEnter={() => setActive(s.key)}
+                  onMouseLeave={() => setActive(null)}
+                />
+              );
+              offset += length;
+              return el;
+            })}
+        </svg>
+        <div className="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden>
+          <span className="text-2xl leading-none font-semibold tabular-nums">{current ? current.count : total}</span>
+          <span className="mt-1 text-[11px] text-muted">{current ? current.label : centerLabel}</span>
+          {current && total > 0 && <span className="text-[11px] text-faint">{Math.round((current.count / total) * 100)}%</span>}
+        </div>
+      </div>
+      {legend && (
+        <ul className="grid min-w-[8rem] flex-1 gap-1.5 text-sm">
+          {slices.map((s) => (
+            <li
+              key={s.key}
+              tabIndex={s.count ? 0 : -1}
+              onMouseEnter={() => s.count && setActive(s.key)}
+              onMouseLeave={() => setActive(null)}
+              onFocus={() => s.count && setActive(s.key)}
+              onBlur={() => setActive(null)}
+              className={cx("flex items-center gap-2 rounded px-1 outline-offset-2", !s.count && "opacity-45")}
+            >
+              <span aria-hidden className={cx("size-2.5 rounded-[3px]", s.color.replace("stroke-", "bg-"))} />
+              <span className="flex-1 text-muted">{s.label}</span>
+              <span className="font-medium tabular-nums">{s.count}</span>
+              <span className="w-10 text-right text-xs text-faint tabular-nums">{total ? `${Math.round((s.count / total) * 100)}%` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </figure>
+  );
+}
+
+// --- Bar list ------------------------------------------------------------------------------
+
+export type Bar = { key: string; label: React.ReactNode; sub?: React.ReactNode; value: number | null; display: string; tone?: string; href?: string };
+
+/** A ranked list with one horizontal bar per row and its value written at the end. */
+export function BarList({ bars, max, empty = "No data yet", label }: { bars: Bar[]; max?: number; empty?: string; label: string }) {
+  if (bars.length === 0) return <p className="text-sm text-muted">{empty}</p>;
+  const top = max ?? Math.max(1, ...bars.map((b) => b.value ?? 0));
+  return (
+    <ul aria-label={label} className="grid gap-3">
+      {bars.map((b) => {
+        const inner = (
+          <>
+            <span className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="min-w-0 truncate">{b.label}</span>
+              <span className="shrink-0 font-medium tabular-nums">{b.display}</span>
+            </span>
+            {b.sub && <span className="block truncate text-xs text-faint">{b.sub}</span>}
+            <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-line-soft">
+              <span
+                className={cx("block h-full rounded-full", b.tone ?? "bg-ice")}
+                style={{ width: `${b.value === null ? 0 : Math.max(2, Math.min(100, (b.value / top) * 100))}%` }}
+              />
+            </span>
+          </>
+        );
+        return (
+          <li key={b.key}>
+            {b.href ? (
+              <Link href={b.href} className="block rounded outline-offset-4 hover:text-ice">
+                {inner}
+              </Link>
+            ) : (
+              inner
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

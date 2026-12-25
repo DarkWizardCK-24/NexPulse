@@ -269,6 +269,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/monitoring/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Uptime and response time of every monitored endpoint over 24 h, 7 days or 30 days */
+        get: operations["report_api_workspaces__workspace_id__monitoring_report_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/monitors": {
         parameters: {
             query?: never;
@@ -1919,6 +1936,12 @@ export interface components {
              * @description Most emails a day the current sender may send
              */
             daily_limit: number;
+            /**
+             * Gmail Available
+             * @description False when this server can't reach Gmail's mail server (outgoing SMTP blocked)
+             * @default true
+             */
+            gmail_available: boolean;
         };
         /** NotificationSettingsUpdate */
         NotificationSettingsUpdate: {
@@ -2194,6 +2217,105 @@ export interface components {
             base_url?: string | null;
             /** Logo Url */
             logo_url?: string | null;
+        };
+        /** Report */
+        Report: {
+            /**
+             * Range
+             * @enum {string}
+             */
+            range: "24h" | "7d" | "30d";
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            totals: components["schemas"]["ReportTotals"];
+            /**
+             * Monitors
+             * @description Worst first: lowest uptime, then slowest
+             */
+            monitors: components["schemas"]["ReportRow"][];
+        };
+        /** ReportRow */
+        ReportRow: {
+            /**
+             * Monitor Id
+             * Format: uuid
+             */
+            monitor_id: string;
+            /**
+             * Endpoint Id
+             * Format: uuid
+             */
+            endpoint_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Name */
+            project_name: string;
+            /** Environment */
+            environment: string;
+            /** Endpoint Name */
+            endpoint_name: string;
+            /** Method */
+            method: string;
+            /** Url */
+            url: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "operational" | "degraded" | "down" | "unknown";
+            /** Paused */
+            paused: boolean;
+            /** Checks */
+            checks: number;
+            /** Up */
+            up: number;
+            /** Slow */
+            slow: number;
+            /** Down */
+            down: number;
+            /** Uptime */
+            uptime: number | null;
+            /** Avg Ms */
+            avg_ms: number | null;
+            /** Max Ms */
+            max_ms: number | null;
+            /** Last Checked At */
+            last_checked_at: string | null;
+            /** Last Response Ms */
+            last_response_ms: number | null;
+            /** Last Error */
+            last_error: string | null;
+        };
+        /** ReportTotals */
+        ReportTotals: {
+            /** Monitors */
+            monitors: number;
+            /** Checks */
+            checks: number;
+            /** Up */
+            up: number;
+            /** Slow */
+            slow: number;
+            /** Down */
+            down: number;
+            /**
+             * Uptime
+             * @description Percent of checks that got an answer (up or slow)
+             */
+            uptime: number | null;
+            /**
+             * Avg Ms
+             * @description Mean response time of answered checks
+             */
+            avg_ms: number | null;
+            /** Max Ms */
+            max_ms: number | null;
         };
         /** ResolveRequest */
         ResolveRequest: {
@@ -3134,6 +3256,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_api_workspaces__workspace_id__monitoring_report_get: {
+        parameters: {
+            query?: {
+                range?: "24h" | "7d" | "30d";
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
                 };
             };
             /** @description Validation Error */

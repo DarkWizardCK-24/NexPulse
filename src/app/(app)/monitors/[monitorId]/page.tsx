@@ -209,13 +209,26 @@ export default function MonitorPage() {
                     <tr key={r.checked_at} className="hover:bg-raised/40">
                       <td className={tdFlush}>
                         <span
+                          title={
+                            r.outcome === "up" && (r.http_status === 401 || r.http_status === 403)
+                              ? "It answered with a login prompt, so it is up. Add a monitoring credential to test what it returns when signed in."
+                              : undefined
+                          }
                           className={cx(
                             "inline-flex h-6 items-center gap-1.5 rounded-md px-2 font-code text-xs ring-1 ring-inset",
                             r.outcome === "up" ? "bg-ok/10 text-ok ring-ok/25" : r.outcome === "slow" ? "bg-warn/10 text-warn ring-warn/25" : "bg-bad/12 text-bad ring-bad/30",
                           )}
                         >
                           {r.http_status !== null ? r.http_status : "ERR"}
-                          <span className="font-sans">{r.outcome === "up" ? "OK" : r.outcome === "slow" ? "Slow" : "Failed"}</span>
+                          <span className="font-sans">
+                            {r.outcome === "up" && (r.http_status === 401 || r.http_status === 403)
+                              ? "Protected"
+                              : r.outcome === "up"
+                                ? "OK"
+                                : r.outcome === "slow"
+                                  ? "Slow"
+                                  : "Failed"}
+                          </span>
                         </span>
                         {r.error && <span className="mt-1 block text-xs text-muted">{r.error}</span>}
                       </td>

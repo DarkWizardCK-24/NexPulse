@@ -44,6 +44,8 @@ export type Status = Monitor["status"];
 export type GmailSender = S["GmailSender"];
 export type BrevoSender = S["BrevoSender"];
 export type BulkResolveResult = S["BulkResolveResult"];
+export type Report = S["Report"];
+export type ReportRow = S["ReportRow"];
 
 // Platform admin area
 export type AdminOverview = S["AdminOverview"];

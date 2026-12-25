@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { STATUS_TEXT } from "@/lib/format";
 import type { Status } from "@/lib/types";
 
@@ -395,6 +395,7 @@ export function Stat({
   icon,
   children,
   className,
+  onOpen,
 }: {
   label: string;
   value: React.ReactNode;
@@ -403,17 +404,102 @@ export function Stat({
   icon?: IconName;
   children?: React.ReactNode;
   className?: string;
+  /** Makes the whole tile a button, e.g. to open a details dialog. */
+  onOpen?: () => void;
 }) {
-  return (
-    <div className={cx(SURFACE, "flex min-w-0 flex-col p-4", className)}>
+  const body = (
+    <>
       <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted uppercase">
         {icon && <Icon name={icon} className="size-3.5 text-faint" />}
         {label}
+        {onOpen && (
+          <span className="ml-auto inline-flex items-center gap-0.5 text-[11px] font-normal tracking-normal text-faint normal-case transition-colors group-hover:text-ice">
+            Details <Icon name="chevron" className="size-3" />
+          </span>
+        )}
       </dt>
       <dd className={cx("mt-2.5 text-[1.75rem] leading-none font-semibold tracking-tight", tone)}>{value}</dd>
       {sub && <dd className="mt-1.5 text-xs text-faint">{sub}</dd>}
       {children && <dd className="mt-auto pt-3">{children}</dd>}
+    </>
+  );
+  if (!onOpen) return <div className={cx(SURFACE, "flex min-w-0 flex-col p-4", className)}>{body}</div>;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`${label}: details`}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+      className={cx(
+        SURFACE,
+        "group flex min-w-0 cursor-pointer flex-col p-4 text-left transition-shadow hover:ring-line-strong focus-visible:outline-2 focus-visible:outline-ice",
+        className,
+      )}
+    >
+      {body}
     </div>
+  );
+}
+
+/** A modal dialog (native <dialog>): Escape or a click outside closes it. */
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+      className={cx(
+        "m-auto max-h-[85vh] w-[calc(100%-2rem)] overflow-hidden rounded-xl bg-panel p-0 text-text ring-1 ring-line shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-[2px]",
+        wide ? "max-w-3xl" : "max-w-xl",
+      )}
+    >
+      {open && (
+        <div className="flex max-h-[85vh] flex-col">
+          <header className="flex items-start justify-between gap-4 border-b border-line-soft px-5 py-4">
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold">{title}</h2>
+              {description && <p className="mt-0.5 text-xs text-muted">{description}</p>}
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-faint transition-colors hover:bg-raised hover:text-text">
+              <Icon name="close" className="size-4" />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          {footer && <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-line-soft px-5 py-3">{footer}</footer>}
+        </div>
+      )}
+    </dialog>
   );
 }
 
@@ -570,6 +656,8 @@ const ICONS = {
   activity: "M3 4.5h14M3 10h9M3 15.5h11M15.5 13l2 2.5-2 2.5",
   mail: "M3 5h14v10H3zM3.5 5.5L10 11l6.5-5.5",
   plus: "M10 4v12M4 10h12",
+  report: "M4 16V9M8.7 16V4M13.3 16v-5M18 16V7M2.5 16.5h16",
+  close: "M5 5l10 10M15 5L5 15",
 } as const;
 
 export type IconName = keyof typeof ICONS;

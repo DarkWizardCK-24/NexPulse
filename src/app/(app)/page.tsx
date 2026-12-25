@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Distribution, ResponseChart, Sparkline } from "@/components/charts";
+import { useState } from "react";
+import { BarList, Distribution, Donut, ResponseChart, Sparkline } from "@/components/charts";
 import { beatsFromSeries } from "@/components/pulse";
+import { type Kpi, KpiDialog, outcomeSlices, statusSlices, uptimeBar, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
 import {
   Card,
@@ -97,6 +99,8 @@ function headline(d: Dashboard): { text: string; tone: string } {
 export default function OverviewPage() {
   const { me } = useWorkspace();
   const dashboard = useDashboard();
+  const [kpi, setKpi] = useState<Kpi | null>(null);
+  const report = useReport("24h");
   if (dashboard.isPending) return <Loading />;
   if (dashboard.isError) return <Notice tone="error">{errorText(dashboard.error)}</Notice>;
   const d = dashboard.data;
@@ -192,13 +196,14 @@ export default function OverviewPage() {
       )}
 
       <dl className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat label="Uptime · 24 h" icon="shield" value={pct(d.uptime_24h)} tone={uptimeTone(d.uptime_24h)} sub="checks that passed">
+        <Stat onOpen={() => setKpi("uptime")} label="Uptime · 24 h" icon="shield" value={pct(d.uptime_24h)} tone={uptimeTone(d.uptime_24h)} sub="checks that passed">
           <Sparkline values={beats.map((b) => b.uptime)} className="h-8 w-full" tone="ok" />
         </Stat>
-        <Stat label="Avg response · 24 h" icon="bolt" value={ms(d.avg_response_ms_24h)} sub="mean across all checks">
+        <Stat onOpen={() => setKpi("response")} label="Avg response · 24 h" icon="bolt" value={ms(d.avg_response_ms_24h)} sub="mean across all checks">
           <Sparkline values={beats.map((b) => b.avgMs)} className="h-8 w-full" floor={0} />
         </Stat>
         <Stat
+          onOpen={() => setKpi("incidents")}
           label="Open incidents"
           icon="incidents"
           value={d.incidents.open}
@@ -210,7 +215,7 @@ export default function OverviewPage() {
             {d.incidents.open > 0 ? "Needs attention" : "All clear"}
           </div>
         </Stat>
-        <Stat label="Monitors" icon="monitors" value={<>{d.totals.working}<span className="text-base font-medium text-faint"> / {d.totals.monitored} up</span></>} sub={`${d.totals.endpoints} endpoints registered`}>
+        <Stat onOpen={() => setKpi("monitors")} label="Monitors" icon="monitors" value={<>{d.totals.working}<span className="text-base font-medium text-faint"> / {d.totals.monitored} up</span></>} sub={`${d.totals.endpoints} endpoints registered`}>
           <Distribution
             slices={[
               { key: "up", label: "up", count: d.totals.working, color: "bg-ok" },
@@ -241,6 +246,41 @@ export default function OverviewPage() {
           <ResponseChart beats={beats} height={270} label="Average response time and uptime of all monitored endpoints over the last 24 hours" />
         </Card>
         <WatchList />
+      </div>
+
+      <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <Card title="Monitor status" description="Every monitored endpoint by its current state" actions={<CardLink href="/monitors">Monitors</CardLink>}>
+          <Donut slices={statusSlices(d.totals)} label="Monitors by current state" centerLabel="monitors" />
+        </Card>
+        <Card title="Check outcomes · 24 h" description="Every check run in the last 24 hours" actions={<CardLink href="/reports">Report</CardLink>}>
+          {report.data ? (
+            <Donut slices={outcomeSlices(report.data.totals)} label="Check outcomes, last 24 hours" centerLabel="checks" />
+          ) : report.isError ? (
+            <Notice tone="error">{errorText(report.error)}</Notice>
+          ) : (
+            <Loading />
+          )}
+        </Card>
+        <Card title="Uptime by project · 24 h" description="Lowest first" actions={<CardLink href="/projects">Projects</CardLink>} className="md:col-span-2 xl:col-span-1">
+          <BarList
+            label="Uptime by project, last 24 hours"
+            max={100}
+            empty="No checks yet"
+            bars={d.projects
+              .filter((p) => p.monitored > 0)
+              .sort((a, b) => (a.uptime_24h ?? 101) - (b.uptime_24h ?? 101))
+              .slice(0, 6)
+              .map((p) => ({
+                key: p.id,
+                href: `/projects/${p.id}`,
+                label: p.name,
+                sub: `${p.environment} · ${p.monitored} monitored`,
+                value: p.uptime_24h,
+                display: pct(p.uptime_24h),
+                tone: uptimeBar(p.uptime_24h),
+              }))}
+          />
+        </Card>
       </div>
 
       <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1.35fr_1fr]">
@@ -334,6 +374,7 @@ export default function OverviewPage() {
           )}
         </div>
       </div>
+      <KpiDialog kpi={kpi} onClose={() => setKpi(null)} dashboard={d} />
     </>
   );
 }

@@ -4,12 +4,14 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Donut } from "@/components/charts";
+import { byProject, type ProjectStats, statusSlices, uptimeBar, uptimeText, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
-import { Button, Card, Code, cx, Empty, Field, Input, Loading, Meter, Notice, PageHeader, Panel, row, Select, StatusPill, td, th } from "@/components/ui";
+import { Button, Card, Code, cx, Empty, Field, Input, Loading, Meter, Notice, PageHeader, Panel, row, Segmented, Select, StatusPill, td, th } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import { pct } from "@/lib/format";
+import { ms, pct } from "@/lib/format";
 import { ENVIRONMENTS, PROJECT_TYPES } from "@/lib/options";
-import type { Environment, Project, ProjectCreate, ProjectType } from "@/lib/types";
+import type { Dashboard, Environment, Project, ProjectCreate, ProjectType } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 export default function ProjectsPage() {
@@ -17,6 +19,9 @@ export default function ProjectsPage() {
   const { can } = useWorkspace();
   const params = useSearchParams();
   const [adding, setAdding] = useState(params.get("new") === "1");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const report = useReport("24h");
+  const stats = new Map((report.data ? byProject(report.data.monitors) : []).map((p) => [p.id, p]));
 
   return (
     <>
@@ -53,6 +58,24 @@ export default function ProjectsPage() {
           </Empty>
         )
       ) : (
+        <>
+        <Segmented
+          className="mb-4"
+          label="View"
+          value={view}
+          onChange={setView}
+          options={[
+            { id: "grid", label: "Grid" },
+            { id: "list", label: "List" },
+          ]}
+        />
+        {view === "grid" ? (
+          <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+            {dashboard.data.projects.map((p) => (
+              <ProjectCard key={p.id} project={p} stats={stats.get(p.id)} />
+            ))}
+          </div>
+        ) : (
         <Card flush>
         <div className="overflow-x-auto px-5">
           <table className="w-full min-w-[40rem] text-sm">
@@ -99,8 +122,73 @@ export default function ProjectsPage() {
           </table>
         </div>
         </Card>
+        )}
+        </>
       )}
     </>
+  );
+}
+
+type ProjectHealth = Dashboard["projects"][number];
+
+/** One project as a card: state, monitor breakdown and the last 24 hours' numbers. */
+function ProjectCard({ project: p, stats }: { project: ProjectHealth; stats?: ProjectStats }) {
+  const accent = { down: "bg-bad", degraded: "bg-warn", operational: "bg-ok", unknown: "bg-idle", not_monitored: "bg-line" }[p.status];
+  return (
+    <Link
+      href={`/projects/${p.id}`}
+      className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-panel p-5 ring-1 ring-line shadow-surface transition-shadow hover:ring-line-strong"
+    >
+      <span aria-hidden className={cx("absolute inset-x-0 top-0 h-0.5", accent)} />
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate font-semibold group-hover:text-ice">{p.name}</h2>
+          <p className="mt-0.5 text-xs text-faint">
+            <span className="capitalize">{p.environment}</span> · {p.monitored} of {p.endpoints} endpoints monitored
+          </p>
+        </div>
+        <StatusPill status={p.status}>
+          {p.status === "down" ? `${p.down} down` : p.status === "degraded" ? `${p.degraded} degraded` : undefined}
+        </StatusPill>
+      </div>
+      <Code className="mt-3 block truncate text-xs text-muted">{p.base_url}</Code>
+
+      {p.monitored > 0 ? (
+        <>
+          <Donut
+            className="mt-4"
+            size={104}
+            slices={statusSlices({ operational: p.operational, degraded: p.degraded, failed: p.down, unknown: p.unknown, paused: p.paused })}
+            label={`${p.name}: monitors by state`}
+            centerLabel="monitors"
+          />
+          <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-line-soft pt-4">
+            <div>
+              <dt className="text-[11px] text-muted">Uptime · 24 h</dt>
+              <dd className={cx("mt-1 font-semibold tabular-nums", uptimeText(p.uptime_24h))}>{pct(p.uptime_24h)}</dd>
+              <dd aria-hidden className="mt-1.5 h-1 overflow-hidden rounded-full bg-line-soft">
+                <span className={cx("block h-full", uptimeBar(p.uptime_24h))} style={{ width: `${p.uptime_24h ?? 0}%` }} />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-muted">Avg response</dt>
+              <dd className="mt-1 font-semibold tabular-nums">{ms(stats?.avgMs)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-muted">Failed checks</dt>
+              <dd className={cx("mt-1 font-semibold tabular-nums", stats?.failed ? "text-bad" : undefined)}>
+                {stats ? stats.failed : "–"}
+                {stats && <span className="text-xs font-normal text-faint"> / {stats.checks}</span>}
+              </dd>
+            </div>
+          </dl>
+        </>
+      ) : (
+        <p className="mt-4 rounded-lg border border-dashed border-line p-4 text-sm text-muted">
+          No endpoints monitored yet. Open the project to import endpoints and pick which to watch.
+        </p>
+      )}
+    </Link>
   );
 }
 

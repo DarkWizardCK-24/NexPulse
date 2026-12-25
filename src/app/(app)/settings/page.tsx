@@ -188,7 +188,7 @@ function EmailSenderSection({ settings }: { settings: NotificationSettings }) {
   const editable = can("admin");
   const connected: Provider | null =
     settings.sender === "workspace_brevo" ? "brevo" : settings.sender === "workspace_gmail" ? "gmail" : null;
-  const [provider, setProvider] = useState<Provider>(connected ?? "brevo");
+  const [provider, setProvider] = useState<Provider>(connected === "gmail" && settings.gmail_available ? "gmail" : "brevo");
   const [editing, setEditing] = useState(!connected);
   const [brevo, setBrevo] = useState<BrevoSender>({ address: settings.sender_address ?? "", api_key: "" });
   const [gmail, setGmail] = useState<GmailSender>({ address: settings.sender_address ?? "", app_password: "" });
@@ -257,7 +257,8 @@ function EmailSenderSection({ settings }: { settings: NotificationSettings }) {
                     type="button"
                     role="radio"
                     aria-checked={provider === p}
-                    disabled={!editable}
+                    disabled={!editable || (p === "gmail" && !settings.gmail_available)}
+                    title={p === "gmail" && !settings.gmail_available ? "This server can't reach Gmail's mail server" : undefined}
                     onClick={() => {
                       setProvider(p);
                       save.reset();
@@ -268,7 +269,13 @@ function EmailSenderSection({ settings }: { settings: NotificationSettings }) {
                     )}
                   >
                     <span className="font-medium">{PROVIDER_NAME[p]}</span>
-                    <span className="block text-xs text-faint">{p === "brevo" ? "Recommended · works on any host" : "Needs a host that allows SMTP"}</span>
+                    <span className="block text-xs text-faint">
+                      {p === "brevo"
+                        ? "Recommended · works on any host"
+                        : settings.gmail_available
+                          ? "Needs a host that allows SMTP"
+                          : "Not available here: this host blocks email ports"}
+                    </span>
                   </button>
                 ))}
               </div>

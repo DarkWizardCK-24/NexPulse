@@ -4,6 +4,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { BarList, Donut } from "@/components/charts";
+import { endpointBars, outcomeSlices, statusSlices, uptimeText, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
 import { Card, Code, cx, Empty, EndpointName, Icon, LinkButton, Loading, Method, Notice, PageHeader, Pager, Segmented, StatusPill, tdFlush, thFlush } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
@@ -20,6 +22,7 @@ export default function MonitorsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const dashboard = useDashboard();
+  const report = useReport("24h");
   const status = (FILTERS.find((f) => f === params.get("status")) ?? "all") as Filter;
   const project = params.get("project") ?? "";
   const q = params.get("q") ?? "";
@@ -72,13 +75,30 @@ export default function MonitorsPage() {
     <>
       <PageHeader
         title="Monitors"
-        description="Every endpoint NexPulse checks, with the worst first. Updates every 30 seconds."
+        description="Every endpoint NexPulse checks, with the worst first. Updates every 15 seconds."
         actions={
           <LinkButton href="/projects" variant="quiet">
             Add monitors
           </LinkButton>
         }
       />
+
+      {dashboard.data && dashboard.data.totals.monitored > 0 && (
+        <div className="mb-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <Card title="Current state" actions={<span className="text-xs text-muted">{dashboard.data.totals.monitored} monitors</span>}>
+            <Donut slices={statusSlices(dashboard.data.totals)} label="Monitors by current state" centerLabel="monitors" size={116} />
+          </Card>
+          <Card
+            title="Checks · 24 h"
+            actions={report.data && <span className={cx("text-xs font-medium", uptimeText(report.data.totals.uptime))}>{report.data.totals.uptime ?? "–"}% up</span>}
+          >
+            {report.data ? <Donut slices={outcomeSlices(report.data.totals)} label="Check outcomes, last 24 hours" centerLabel="checks" size={116} /> : <Loading />}
+          </Card>
+          <Card title="Slowest · 24 h" actions={<Link href="/reports?sort=avg" className="text-xs text-muted hover:text-ice">Report</Link>} className="md:col-span-2 xl:col-span-1">
+            {report.data ? <BarList bars={endpointBars(report.data.monitors, "avg", 4)} label="Slowest endpoints, last 24 hours" /> : <Loading />}
+          </Card>
+        </div>
+      )}
 
       <Card flush>
         <div className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3">
