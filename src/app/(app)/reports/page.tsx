@@ -48,7 +48,7 @@ export default function ReportsPage() {
   const initialSort = (params.get("sort") as SortKey) in SORTS ? (params.get("sort") as SortKey) : "uptime";
   const [range, setRange] = useState<Range>("24h");
   const [sort, setSort] = useState<SortKey>(initialSort);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(params.get("q") ?? "");
   const report = useReport(range);
 
   const rows = useMemo(() => {

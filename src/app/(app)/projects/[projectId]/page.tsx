@@ -2,10 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Code, Loading, Notice, PageHeader, Tabs } from "@/components/ui";
+import Link from "next/link";
+import { Icon, Loading, Notice, Tabs } from "@/components/ui";
 import { CredentialsTab } from "@/components/project/credentials";
 import { EndpointsTab } from "@/components/project/endpoints";
 import { ImportTab } from "@/components/project/importer";
+import { ProjectHealthPanel, ProjectHero } from "@/components/project/overview";
 import { ProjectSettingsTab } from "@/components/project/settings";
 import { api, errorText } from "@/lib/api";
 import type { Project } from "@/lib/types";
@@ -34,16 +36,12 @@ export default function ProjectPage() {
 
   return (
     <>
-      <PageHeader
-        back={{ href: "/projects", label: "Projects" }}
-        title={p.name}
-        description={
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Code>{p.base_url}</Code>
-            <span className="capitalize">{p.environment}</span>
-          </span>
-        }
-      />
+      <Link href="/projects" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text">
+        <Icon name="back" className="size-4" />
+        Projects
+      </Link>
+      <ProjectHero project={p} />
+      {tab === "endpoints" && <ProjectHealthPanel project={p} />}
       <Tabs
         label="Project sections"
         value={tab}

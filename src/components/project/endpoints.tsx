@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, Check, Code, cx, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel, TextArea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import { ms } from "@/lib/format";
+import { useEndpointStats } from "@/components/project/overview";
+import { uptimeBar, uptimeText } from "@/components/reports";
+import { ms, pct } from "@/lib/format";
 import { METHODS } from "@/lib/options";
-import type { CheckNowResult, Endpoint, EndpointCreate, HttpMethod, Monitor, Page, Project } from "@/lib/types";
+import type { CheckNowResult, Endpoint, EndpointCreate, HttpMethod, Monitor, Page, Project, ReportRow } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 const PAGE_SIZE = 50;
@@ -85,10 +87,11 @@ export function EndpointsTab({ project, projectUrl }: { project: Project; projec
     refetchInterval: 30_000,
   });
   const byEndpoint = new Map((monitors.data?.items ?? []).map((m) => [m.endpoint_id, m]));
+  const stats = useEndpointStats(project.id);
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end gap-3">
+      <div className="mb-4 flex flex-wrap items-end gap-3">
         <Field label="Search" className="w-full max-w-xs">
           {(id) => (
             <Input
@@ -160,17 +163,37 @@ export function EndpointsTab({ project, projectUrl }: { project: Project; projec
         )
       ) : (
         <>
-          <ul className="border-b border-line">
-            {endpoints.data.items.map((endpoint) => (
-              <EndpointRow
-                key={endpoint.id}
-                endpoint={endpoint}
-                monitor={byEndpoint.get(endpoint.id)}
-                projectUrl={projectUrl}
-                onProblem={setProblem}
-              />
-            ))}
-          </ul>
+          <div className="overflow-hidden rounded-xl bg-panel ring-1 ring-line shadow-surface">
+            <div className="flex items-center justify-between gap-3 border-b border-line-soft px-5 py-3">
+              <p className="text-sm font-medium">
+                {endpoints.data.total} endpoint{endpoints.data.total === 1 ? "" : "s"}
+                <span className="ml-2 font-normal text-faint">{endpoints.data.items.filter((e) => e.monitor).length} monitored on this page</span>
+              </p>
+              <span className="hidden text-xs text-faint sm:block">Uptime and averages over the last 24 hours</span>
+            </div>
+            <div
+              aria-hidden
+              className="hidden grid-cols-[3.5rem_minmax(0,1fr)_11rem_9rem_17.5rem] gap-x-4 border-b border-line-soft bg-deep/40 px-5 py-2 text-[11px] font-medium tracking-wide text-faint uppercase lg:grid"
+            >
+              <span>Method</span>
+              <span>Path</span>
+              <span>Status</span>
+              <span>Uptime · 24 h</span>
+              <span className="text-right">Actions</span>
+            </div>
+            <ul className="divide-y divide-line-soft">
+              {endpoints.data.items.map((endpoint) => (
+                <EndpointRow
+                  key={endpoint.id}
+                  endpoint={endpoint}
+                  monitor={byEndpoint.get(endpoint.id)}
+                  stats={stats.get(endpoint.id)}
+                  projectUrl={projectUrl}
+                  onProblem={setProblem}
+                />
+              ))}
+            </ul>
+          </div>
           <Pager page={page} pageSize={PAGE_SIZE} total={endpoints.data.total} onPage={setPage} />
         </>
       )}
@@ -181,11 +204,13 @@ export function EndpointsTab({ project, projectUrl }: { project: Project; projec
 function EndpointRow({
   endpoint,
   monitor,
+  stats,
   projectUrl,
   onProblem,
 }: {
   endpoint: Endpoint;
   monitor?: Monitor;
+  stats?: ReportRow;
   projectUrl: string;
   onProblem: (message: string | null) => void;
 }) {
@@ -245,21 +270,23 @@ function EndpointRow({
   const result = check.data?.result;
 
   return (
-    <li className="border-t border-line py-3">
-      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 md:grid-cols-[3.5rem_minmax(0,1fr)_10rem_17.5rem]">
+    <li className="px-5 py-3.5 transition-colors hover:bg-raised/30">
+      <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 lg:grid-cols-[3.5rem_minmax(0,1fr)_11rem_9rem_17.5rem]">
         <span>
           <Method method={endpoint.method} />
         </span>
         <div className="min-w-0">
           <Code>{endpoint.path}</Code>
-          <p className="truncate text-xs text-faint">
-            {endpoint.name !== `${endpoint.method} ${endpoint.path}` ? endpoint.name : ""}
-            {endpoint.requires_auth && <span className="ml-2">needs sign-in</span>}
-            {endpoint.missing_from_source && <span className="ml-2 text-warn">not in the last import</span>}
-            {endpoint.deprecated && <span className="ml-2">deprecated</span>}
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-faint">
+            {endpoint.name !== `${endpoint.method} ${endpoint.path}` && <span className="mr-1 truncate">{endpoint.name}</span>}
+            {endpoint.tag && <span className="rounded bg-raised px-1.5 py-0.5 text-muted">{endpoint.tag}</span>}
+            {endpoint.requires_auth && <span className="rounded bg-raised px-1.5 py-0.5 text-muted">needs sign-in</span>}
+            {endpoint.allow_writes && <span className="rounded bg-warn/10 px-1.5 py-0.5 text-warn">real {endpoint.method} checks</span>}
+            {endpoint.missing_from_source && <span className="rounded bg-warn/10 px-1.5 py-0.5 text-warn">not in the last import</span>}
+            {endpoint.deprecated && <span className="rounded bg-raised px-1.5 py-0.5 text-muted line-through">deprecated</span>}
           </p>
         </div>
-        <div className="col-start-2 text-sm md:col-start-auto">
+        <div className="col-start-2 text-sm lg:col-start-auto">
           {endpoint.monitor ? (
             monitor ? (
               <Link href={`/monitors/${monitor.id}`} className="hover:text-ice">
@@ -273,7 +300,20 @@ function EndpointRow({
             <StatusLabel status="not_monitored" className="text-muted" />
           )}
         </div>
-        <div className="col-start-2 flex items-center gap-2 md:col-start-auto md:justify-end">
+        <div className="col-start-2 text-sm lg:col-start-auto">
+          {stats && stats.checks > 0 ? (
+            <>
+              <span className={cx("font-medium tabular-nums", uptimeText(stats.uptime))}>{pct(stats.uptime)}</span>
+              <span className="ml-2 text-xs text-faint tabular-nums">{ms(stats.avg_ms)} avg</span>
+              <span aria-hidden className="mt-1.5 block h-1 max-w-32 overflow-hidden rounded-full bg-line-soft">
+                <span className={cx("block h-full", uptimeBar(stats.uptime))} style={{ width: `${stats.uptime ?? 0}%` }} />
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-faint">{endpoint.monitor ? "No checks yet" : "—"}</span>
+          )}
+        </div>
+        <div className="col-start-2 flex items-center gap-2 lg:col-start-auto lg:justify-end">
           {checkable && (
             <Button onClick={() => check.mutate()} busy={check.isPending} disabled={hasPlaceholders(endpoint.path) && !endpoint.check_path}>
               {check.isPending ? "Checking…" : "Check now"}
@@ -302,7 +342,7 @@ function EndpointRow({
 
       {askPath && (
         <form
-          className="mt-3 flex flex-wrap items-end gap-3 md:pl-[4.5rem]"
+          className="mt-3 flex flex-wrap items-end gap-3 lg:pl-[4.5rem]"
           onSubmit={(event) => {
             event.preventDefault();
             update.mutate({ monitor: true, check_path: checkPath });
@@ -320,7 +360,7 @@ function EndpointRow({
 
       {askWrite && (
         <form
-          className="mt-3 grid max-w-2xl gap-3 md:pl-[4.5rem]"
+          className="mt-3 grid max-w-2xl gap-3 lg:pl-[4.5rem]"
           onSubmit={(event) => {
             event.preventDefault();
             const needsPath = hasPlaceholders(endpoint.path) && !endpoint.check_path;
@@ -353,9 +393,9 @@ function EndpointRow({
         </form>
       )}
 
-      {check.isError && <p className="mt-2 text-sm md:pl-[4.5rem] text-bad">{errorText(check.error)}</p>}
+      {check.isError && <p className="mt-2 text-sm lg:pl-[4.5rem] text-bad">{errorText(check.error)}</p>}
       {result && (
-        <p className={cx("mt-2 text-sm md:pl-[4.5rem]", result.outcome === "up" ? "text-ok" : result.outcome === "slow" ? "text-warn" : "text-bad")}>
+        <p className={cx("mt-2 text-sm lg:pl-[4.5rem]", result.outcome === "up" ? "text-ok" : result.outcome === "slow" ? "text-warn" : "text-bad")}>
           {result.outcome === "up" ? "Working" : result.outcome === "slow" ? "Slow" : "Failed"}
           {result.http_status !== null && `: HTTP ${result.http_status}`}
           {result.response_ms !== null && ` in ${ms(result.response_ms)}`}
