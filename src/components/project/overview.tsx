@@ -1,13 +1,15 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { BarList, Donut } from "@/components/charts";
 import { endpointBars, outcomeSlices, type Range, statusSlices, uptimeText, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
-import { Card, Code, cx, Icon, LinkButton, Meter, Segmented, Stat, StatusPill } from "@/components/ui";
+import { Card, Code, cx, Icon, LinkButton, Meter, Method, Segmented, Stat, StatusPill } from "@/components/ui";
+import { api } from "@/lib/api";
 import { ms, pct } from "@/lib/format";
 import { PROJECT_TYPES } from "@/lib/options";
-import type { Project, ReportRow } from "@/lib/types";
+import type { Project, ProjectEndpointCounts, ReportRow } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 const RANGE_TEXT: Record<Range, string> = { "24h": "24 h", "7d": "7 days", "30d": "30 days" };
@@ -21,6 +23,7 @@ export function ProjectHero({ project: p }: { project: Project }) {
   const status = health?.status ?? "not_monitored";
   const [copied, setCopied] = useState(false);
   const type = PROJECT_TYPES.find((t) => t.id === p.project_type)?.label;
+  const counts = useEndpointCounts().get(p.id);
 
   return (
     <header className="relative mb-6 overflow-hidden rounded-xl bg-panel p-5 ring-1 ring-line shadow-surface sm:p-6">
@@ -60,6 +63,7 @@ export function ProjectHero({ project: p }: { project: Project }) {
             </button>
           </div>
           {p.description && <p className="mt-3 max-w-[70ch] text-sm text-muted">{p.description}</p>}
+          <MethodChips counts={counts} className="mt-3" />
         </div>
         <div className="flex flex-wrap gap-2">
           <LinkButton href={`/reports?q=${encodeURIComponent(p.name)}`}>
@@ -98,6 +102,7 @@ export function ProjectHealthPanel({ project }: { project: Project }) {
   const dashboard = useDashboard();
   const report = useReport(range);
   const health = dashboard.data?.projects.find((x) => x.id === project.id);
+  const counts = useEndpointCounts().get(project.id);
   const rows = (report.data?.monitors ?? []).filter((r) => r.project_id === project.id);
   const t = totals(rows);
 
@@ -147,7 +152,7 @@ export function ProjectHealthPanel({ project }: { project: Project }) {
         />
       </dl>
 
-      <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
         <Card title="Monitor state" description="Right now">
           <Donut
             size={116}
@@ -159,7 +164,10 @@ export function ProjectHealthPanel({ project }: { project: Project }) {
         <Card title="Check outcomes" description={`Every check, last ${RANGE_TEXT[range]}`}>
           <Donut size={116} slices={outcomeSlices(t)} label={`${project.name}: check outcomes`} centerLabel="checks" />
         </Card>
-        <Card title="Slowest endpoints" description="Mean response of answered checks" className="md:col-span-2 xl:col-span-1">
+        <Card title="Endpoints by method" description={counts ? `${counts.total} endpoints · ${counts.monitored} monitored` : "No endpoints yet"}>
+          <MethodBreakdown counts={counts} />
+        </Card>
+        <Card title="Slowest endpoints" description="Mean response of answered checks">
           <BarList bars={endpointBars(rows, "avg", 5).map((b) => ({ ...b, sub: undefined }))} label={`${project.name}: slowest endpoints`} empty="No answered checks yet" />
         </Card>
       </div>
@@ -171,4 +179,66 @@ export function ProjectHealthPanel({ project }: { project: Project }) {
 export function useEndpointStats(projectId: string) {
   const report = useReport("24h");
   return new Map((report.data?.monitors ?? []).filter((r) => r.project_id === projectId).map((r) => [r.endpoint_id, r]));
+}
+
+/** Endpoint counts per HTTP method for every project in the workspace, keyed by project id. */
+export function useEndpointCounts() {
+  const { base } = useWorkspace();
+  // Under "dashboard" so every place that refreshes the dashboard after an endpoint change refreshes this too.
+  const query = useQuery({
+    queryKey: ["dashboard", "endpoint-counts", base],
+    queryFn: () => api<ProjectEndpointCounts[]>(`${base}/projects/endpoint-counts`),
+    refetchInterval: 60_000,
+  });
+  return new Map((query.data ?? []).map((c) => [c.project_id, c]));
+}
+
+/** One compact line: "GET 12  POST 4  DELETE 2". */
+export function MethodChips({ counts, className }: { counts?: ProjectEndpointCounts; className?: string }) {
+  if (!counts || counts.total === 0) return null;
+  return (
+    <ul aria-label="Endpoints by method" className={cx("flex flex-wrap gap-1.5", className)}>
+      {counts.methods.map((m) => (
+        <li
+          key={m.method}
+          title={`${m.total} ${m.method} endpoint${m.total === 1 ? "" : "s"}, ${m.monitored} monitored`}
+          className="inline-flex items-center gap-1.5 rounded-md bg-deep px-2 py-0.5 text-xs ring-1 ring-inset ring-line"
+        >
+          <Method method={m.method} />
+          <span className="font-medium tabular-nums">{m.total}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A labelled bar per method: how many endpoints, and how many of them are monitored. */
+export function MethodBreakdown({ counts }: { counts?: ProjectEndpointCounts }) {
+  if (!counts || counts.total === 0) return <p className="text-sm text-muted">No endpoints yet</p>;
+  const top = Math.max(...counts.methods.map((m) => m.total));
+  return (
+    <ul aria-label="Endpoints by method" className="grid gap-2.5">
+      {counts.methods.map((m) => (
+        <li key={m.method} className="grid grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-3 text-sm">
+          <Method method={m.method} />
+          <span aria-hidden className="relative h-2 overflow-hidden rounded-full bg-line-soft">
+            <span className="absolute inset-y-0 left-0 rounded-full bg-ice/35" style={{ width: `${(m.total / top) * 100}%` }} />
+            <span className="absolute inset-y-0 left-0 rounded-full bg-ice" style={{ width: `${(m.monitored / top) * 100}%` }} />
+          </span>
+          <span className="text-right tabular-nums">
+            <span className="font-medium">{m.total}</span>
+            <span className="ml-1.5 text-xs text-faint">{m.monitored} watched</span>
+          </span>
+        </li>
+      ))}
+      <li className="mt-1 flex items-center gap-4 text-[11px] text-faint">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-2 rounded-full bg-ice" /> Monitored
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="size-2 rounded-full bg-ice/35" /> Not monitored
+        </span>
+      </li>
+    </ul>
+  );
 }

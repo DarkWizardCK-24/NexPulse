@@ -658,6 +658,8 @@ const ICONS = {
   plus: "M10 4v12M4 10h12",
   report: "M4 16V9M8.7 16V4M13.3 16v-5M18 16V7M2.5 16.5h16",
   close: "M5 5l10 10M15 5L5 15",
+  edit: "M12.5 4.5l3 3L7 16H4v-3l8.5-8.5zM10.5 6.5l3 3",
+  trash: "M4 6h12M8 6V4h4v2M5.5 6l1 10h7l1-10M9 9v4.5M11 9v4.5",
 } as const;
 
 export type IconName = keyof typeof ICONS;

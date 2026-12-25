@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AdminOnly, adminError, ProjectState } from "@/components/admin";
+import { AdminOnly, adminError, ProjectActions, ProjectState } from "@/components/admin";
 import { Card, Code, cx, Empty, Icon, Loading, Notice, PageHeader, Pager, tdFlush, thFlush } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, pct, plural } from "@/lib/format";
@@ -41,7 +41,7 @@ function Projects() {
 
   return (
     <>
-      <PageHeader title="All projects" description="Every project on NexPulse, newest first, with its owner and current health." />
+      <PageHeader title="All projects" description="Every project on NexPulse, newest first, with its owner and current health. Edit or delete any of them." />
       <Card flush>
         <div className="flex flex-wrap items-center gap-3 border-b border-line-soft px-5 py-3">
           <div className="relative w-full max-w-xs">
@@ -79,6 +79,9 @@ function Projects() {
                     <th className={cx(thFlush, "text-right")}>Endpoints</th>
                     <th className={cx(thFlush, "text-right")}>Uptime 24h</th>
                     <th className={thFlush}>Created</th>
+                    <th className={cx(thFlush, "text-right")}>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -108,6 +111,9 @@ function Projects() {
                       </td>
                       <td className={cx(tdFlush, "text-right tabular-nums")}>{pct(p.uptime_24h)}</td>
                       <td className={cx(tdFlush, "whitespace-nowrap text-muted")}>{ago(p.created_at)}</td>
+                      <td className={cx(tdFlush, "text-right")}>
+                        <ProjectActions project={p} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>

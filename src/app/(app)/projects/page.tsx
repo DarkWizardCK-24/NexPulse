@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Donut } from "@/components/charts";
+import { MethodChips, useEndpointCounts } from "@/components/project/overview";
 import { byProject, type ProjectStats, statusSlices, uptimeBar, uptimeText, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
 import { Button, Card, Code, cx, Empty, Field, Input, Loading, Meter, Notice, PageHeader, Panel, row, Segmented, Select, StatusPill, td, th } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ms, pct } from "@/lib/format";
 import { ENVIRONMENTS, PROJECT_TYPES } from "@/lib/options";
-import type { Dashboard, Environment, Project, ProjectCreate, ProjectType } from "@/lib/types";
+import type { Dashboard, Environment, Project, ProjectCreate, ProjectEndpointCounts, ProjectType } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 export default function ProjectsPage() {
@@ -22,6 +23,7 @@ export default function ProjectsPage() {
   const [view, setView] = useState<"grid" | "list">("grid");
   const report = useReport("24h");
   const stats = new Map((report.data ? byProject(report.data.monitors) : []).map((p) => [p.id, p]));
+  const counts = useEndpointCounts();
 
   return (
     <>
@@ -72,7 +74,7 @@ export default function ProjectsPage() {
         {view === "grid" ? (
           <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
             {dashboard.data.projects.map((p) => (
-              <ProjectCard key={p.id} project={p} stats={stats.get(p.id)} />
+              <ProjectCard key={p.id} project={p} stats={stats.get(p.id)} counts={counts.get(p.id)} />
             ))}
           </div>
         ) : (
@@ -132,7 +134,7 @@ export default function ProjectsPage() {
 type ProjectHealth = Dashboard["projects"][number];
 
 /** One project as a card: state, monitor breakdown and the last 24 hours' numbers. */
-function ProjectCard({ project: p, stats }: { project: ProjectHealth; stats?: ProjectStats }) {
+function ProjectCard({ project: p, stats, counts }: { project: ProjectHealth; stats?: ProjectStats; counts?: ProjectEndpointCounts }) {
   const accent = { down: "bg-bad", degraded: "bg-warn", operational: "bg-ok", unknown: "bg-idle", not_monitored: "bg-line" }[p.status];
   return (
     <Link
@@ -152,6 +154,7 @@ function ProjectCard({ project: p, stats }: { project: ProjectHealth; stats?: Pr
         </StatusPill>
       </div>
       <Code className="mt-3 block truncate text-xs text-muted">{p.base_url}</Code>
+      <MethodChips counts={counts} className="mt-3" />
 
       {p.monitored > 0 ? (
         <>

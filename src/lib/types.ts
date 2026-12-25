@@ -56,3 +56,6 @@ export type AdminWorkspace = S["AdminWorkspace"];
 export type Activity = S["ActivityOut"];
 export type UserCreate = S["UserCreate"];
 export type UserUpdate = S["UserUpdate"];
+export type ProjectEndpointCounts = S["ProjectEndpointCounts"];
+export type AdminProjectUpdate = S["AdminProjectUpdate"];
+export type Deleted = S["Deleted"];

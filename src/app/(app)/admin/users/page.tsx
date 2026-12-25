@@ -4,11 +4,12 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AdminOnly, adminError, Avatar, CreateUserForm, UserBadges } from "@/components/admin";
+import { AdminOnly, adminError, Avatar, ConfirmDelete, CreateUserForm, RowActions, UserBadges } from "@/components/admin";
 import { Button, Card, cx, Empty, Icon, Loading, Notice, PageHeader, Pager, Segmented, tdFlush, thFlush } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, plural } from "@/lib/format";
 import type { AdminUser, Page } from "@/lib/types";
+import { useWorkspace } from "@/lib/workspace";
 
 const PAGE_SIZE = 25;
 type Show = "all" | "admins" | "disabled" | "unconfirmed";
@@ -23,6 +24,7 @@ export default function AdminUsersPage() {
 }
 
 function Users() {
+  const { me } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
   const show = (SHOWS.find((s) => s === params.get("show")) ?? "all") as Show;
@@ -137,6 +139,9 @@ function Users() {
                     <th className={cx(thFlush, "text-right")}>Projects</th>
                     <th className={cx(thFlush, "text-right")}>Endpoints</th>
                     <th className={cx(thFlush, "text-right")}>Open incidents</th>
+                    <th className={thFlush}>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -167,6 +172,9 @@ function Users() {
                       <td className={cx(tdFlush, "text-right tabular-nums", u.open_incidents ? "font-medium text-bad" : "text-faint")}>
                         {u.open_incidents}
                       </td>
+                      <td className={cx(tdFlush, "text-right")}>
+                        <UserRowActions user={u} self={u.id === me.id} />
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -180,6 +188,30 @@ function Users() {
           </>
         )}
       </Card>
+    </>
+  );
+}
+
+function UserRowActions({ user, self }: { user: AdminUser; self: boolean }) {
+  const router = useRouter();
+  const [deleting, setDeleting] = useState(false);
+  const email = user.email ?? user.id;
+  return (
+    <>
+      <RowActions label={email} onEdit={() => router.push(`/admin/users/${user.id}`)} onDelete={self ? undefined : () => setDeleting(true)} />
+      <ConfirmDelete
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        what="account"
+        name={email}
+        url={`/api/admin/users/${user.id}`}
+        consequences={
+          <>
+            Deletes the sign-in for <span className="font-medium text-text">{email}</span> and the workspaces only they use, with their {user.projects}{" "}
+            project{user.projects === 1 ? "" : "s"}. If another person uses a workspace they own, delete that workspace first.
+          </>
+        }
+      />
     </>
   );
 }

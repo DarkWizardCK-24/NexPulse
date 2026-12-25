@@ -3,10 +3,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Check, cx, Field, Input, Notice, StatusPill } from "@/components/ui";
+import { Button, Check, cx, Dialog, Field, Icon, Input, Notice, Select, StatusPill } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
 import { ago } from "@/lib/format";
-import type { Activity, AdminProject, AdminUser, UserCreate } from "@/lib/types";
+import { ENVIRONMENTS } from "@/lib/options";
+import type { Activity, AdminProject, AdminProjectUpdate, AdminUser, AdminUserDetail, AdminWorkspace, Deleted, Environment, UserCreate, UserUpdate } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 /** Admin pages render only for platform admins (the API enforces it as well). */
@@ -66,11 +67,16 @@ const ACTIONS: Record<string, { label: string; tone: string }> = {
   "user.enabled": { label: "Enabled", tone: "bg-ok" },
   "user.password_reset": { label: "Password set", tone: "bg-warn" },
   "user.renamed": { label: "Renamed", tone: "bg-idle" },
+  "user.email_changed": { label: "Email changed", tone: "bg-warn" },
+  "user.deleted": { label: "Account deleted", tone: "bg-bad" },
   "admin.granted": { label: "Made admin", tone: "bg-ice" },
   "admin.revoked": { label: "Admin removed", tone: "bg-warn" },
   "admin.seeded": { label: "Admin seeded", tone: "bg-ice" },
   "project.created": { label: "Project created", tone: "bg-ice" },
+  "project.updated": { label: "Project edited", tone: "bg-idle" },
   "project.deleted": { label: "Project deleted", tone: "bg-bad" },
+  "workspace.renamed": { label: "Workspace renamed", tone: "bg-idle" },
+  "workspace.deleted": { label: "Workspace deleted", tone: "bg-bad" },
   "endpoints.imported": { label: "Endpoints imported", tone: "bg-ice" },
   "notifications.gmail_set": { label: "Gmail connected", tone: "bg-ok" },
   "notifications.gmail_removed": { label: "Gmail removed", tone: "bg-warn" },
@@ -83,6 +89,7 @@ export const ACTION_GROUPS = [
   { id: "user", label: "Users" },
   { id: "admin", label: "Admins" },
   { id: "project", label: "Projects" },
+  { id: "workspace", label: "Workspaces" },
   { id: "endpoints", label: "Imports" },
   { id: "notifications", label: "Email" },
 ] as const;
@@ -183,5 +190,305 @@ export function CreateUserForm({ onDone }: { onDone: (user: AdminUser) => void }
         </Button>
       </div>
     </form>
+  );
+}
+
+// --- Edit and delete -------------------------------------------------------------------------
+
+/** Small icon buttons for a table row. */
+export function RowActions({ label, onEdit, onDelete }: { label: string; onEdit?: () => void; onDelete?: () => void }) {
+  const base = "grid size-8 place-items-center rounded-md text-faint transition-colors";
+  return (
+    <span className="inline-flex gap-1">
+      {onEdit && (
+        <button type="button" aria-label={`Edit ${label}`} title="Edit" onClick={onEdit} className={cx(base, "hover:bg-raised hover:text-ice")}>
+          <Icon name="edit" className="size-4" />
+        </button>
+      )}
+      {onDelete && (
+        <button type="button" aria-label={`Delete ${label}`} title="Delete" onClick={onDelete} className={cx(base, "hover:bg-bad/10 hover:text-bad")}>
+          <Icon name="trash" className="size-4" />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** A delete that can't be undone: the admin types the name to confirm. */
+export function ConfirmDelete({
+  open,
+  onClose,
+  what,
+  name,
+  consequences,
+  url,
+  onDeleted,
+}: {
+  open: boolean;
+  onClose: () => void;
+  what: string;
+  name: string;
+  consequences: React.ReactNode;
+  url: string;
+  onDeleted?: (result: Deleted) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [typed, setTyped] = useState("");
+  const remove = useMutation({
+    mutationFn: () => api<Deleted>(url, { method: "DELETE" }),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      setTyped("");
+      onClose();
+      onDeleted?.(result);
+    },
+  });
+  const close = () => {
+    setTyped("");
+    remove.reset();
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={`Delete ${what}?`}
+      description="This can't be undone."
+      footer={
+        <>
+          <Button onClick={close}>Cancel</Button>
+          <Button variant="danger" disabled={typed.trim() !== name} busy={remove.isPending} onClick={() => remove.mutate()}>
+            Delete {what}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4 text-sm">
+        <div className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-muted">{consequences}</div>
+        <Field label={`Type ${name} to confirm`}>
+          {(id) => <Input id={id} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />}
+        </Field>
+        {remove.isError && <Notice tone="error">{adminError(remove.error)}</Notice>}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Edit and delete buttons for any project, with their dialogs. */
+export function ProjectActions({ project }: { project: AdminProject }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [form, setForm] = useState<{ name: string; environment: Environment; base_url: string }>({
+    name: project.name,
+    environment: project.environment as Environment,
+    base_url: project.base_url,
+  });
+  const save = useMutation({
+    mutationFn: (body: AdminProjectUpdate) => api<AdminProject>(`/api/admin/projects/${project.id}`, { method: "PATCH", body }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      setEditing(false);
+    },
+  });
+  const changes: AdminProjectUpdate = {};
+  if (form.name.trim() !== project.name) changes.name = form.name.trim();
+  if (form.environment !== project.environment) changes.environment = form.environment;
+  if (form.base_url.trim() !== project.base_url) changes.base_url = form.base_url.trim();
+
+  return (
+    <>
+      <RowActions
+        label={project.name}
+        onEdit={() => {
+          setForm({ name: project.name, environment: project.environment as Environment, base_url: project.base_url });
+          save.reset();
+          setEditing(true);
+        }}
+        onDelete={() => setDeleting(true)}
+      />
+      <Dialog
+        open={editing}
+        onClose={() => setEditing(false)}
+        title={`Edit ${project.name}`}
+        description={project.owner_email ? `Owned by ${project.owner_email}. The change is recorded in the activity log.` : undefined}
+        footer={
+          <>
+            <Button onClick={() => setEditing(false)}>Cancel</Button>
+            <Button variant="primary" form={`edit-${project.id}`} type="submit" disabled={Object.keys(changes).length === 0 || !form.name.trim()} busy={save.isPending}>
+              Save changes
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={`edit-${project.id}`}
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save.mutate(changes);
+          }}
+        >
+          <Field label="Name">{(id) => <Input id={id} required maxLength={100} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
+          <Field label="Environment">
+            {(id) => (
+              <Select id={id} value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value as Environment })}>
+                {ENVIRONMENTS.map((env) => (
+                  <option key={env.id} value={env.id}>
+                    {env.label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Base URL" hint="Every endpoint path is added to this.">
+            {(id) => <Input id={id} code required value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} />}
+          </Field>
+          {save.isError && <Notice tone="error">{adminError(save.error)}</Notice>}
+        </form>
+      </Dialog>
+      <ConfirmDelete
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        what="project"
+        name={project.name}
+        url={`/api/admin/projects/${project.id}`}
+        consequences={
+          <>
+            Deletes <span className="font-medium text-text">{project.name}</span>
+            {project.owner_email && <> (owned by {project.owner_email})</>} with its {project.endpoints} endpoints, their monitors, check history and
+            incidents.
+          </>
+        }
+      />
+    </>
+  );
+}
+
+/** Rename and delete buttons for any workspace, with their dialogs. */
+export function WorkspaceActions({ workspace }: { workspace: AdminWorkspace }) {
+  const queryClient = useQueryClient();
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [name, setName] = useState(workspace.name);
+  const rename = useMutation({
+    mutationFn: () => api<AdminWorkspace>(`/api/admin/workspaces/${workspace.id}`, { method: "PATCH", body: { name: name.trim() } }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      setRenaming(false);
+    },
+  });
+  return (
+    <>
+      <RowActions
+        label={workspace.name}
+        onEdit={() => {
+          setName(workspace.name);
+          rename.reset();
+          setRenaming(true);
+        }}
+        onDelete={() => setDeleting(true)}
+      />
+      <Dialog
+        open={renaming}
+        onClose={() => setRenaming(false)}
+        title="Rename workspace"
+        footer={
+          <>
+            <Button onClick={() => setRenaming(false)}>Cancel</Button>
+            <Button variant="primary" disabled={!name.trim() || name.trim() === workspace.name} busy={rename.isPending} onClick={() => rename.mutate()}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-4">
+          <Field label="Name">{(id) => <Input id={id} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          {rename.isError && <Notice tone="error">{adminError(rename.error)}</Notice>}
+        </div>
+      </Dialog>
+      <ConfirmDelete
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        what="workspace"
+        name={workspace.name}
+        url={`/api/admin/workspaces/${workspace.id}`}
+        consequences={
+          <>
+            Deletes <span className="font-medium text-text">{workspace.name}</span> for all {workspace.members} member
+            {workspace.members === 1 ? "" : "s"}, with its {workspace.projects} project{workspace.projects === 1 ? "" : "s"}, every endpoint, monitor,
+            incident and alert setting in it.
+            {workspace.kind === "personal" && " A personal workspace is created again, empty, the next time its owner signs in."}
+          </>
+        }
+      />
+    </>
+  );
+}
+
+/** Change an account's name and email. */
+export function EditUserForm({ user }: { user: AdminUserDetail }) {
+  const queryClient = useQueryClient();
+  const [fullName, setFullName] = useState(user.full_name ?? "");
+  const [email, setEmail] = useState(user.email ?? "");
+  const save = useMutation({
+    mutationFn: (body: UserUpdate) => api<AdminUser>(`/api/admin/users/${user.id}`, { method: "PATCH", body }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["admin"] }),
+  });
+  const body: UserUpdate = {};
+  if (fullName.trim() !== (user.full_name ?? "")) body.full_name = fullName.trim();
+  if (email.trim().toLowerCase() !== (user.email ?? "").toLowerCase()) body.email = email.trim();
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate(body);
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name">{(id) => <Input id={id} maxLength={80} value={fullName} onChange={(e) => setFullName(e.target.value)} />}</Field>
+        <Field label="Email" hint="Changed straight away, no confirmation email.">
+          {(id) => <Input id={id} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}
+        </Field>
+      </div>
+      <div>
+        <Button type="submit" disabled={Object.keys(body).length === 0} busy={save.isPending}>
+          Save details
+        </Button>
+      </div>
+      {save.isError && <Notice tone="error">{adminError(save.error)}</Notice>}
+      {save.isSuccess && Object.keys(body).length === 0 && <Notice tone="ok">Details saved.</Notice>}
+    </form>
+  );
+}
+
+/** Delete an account, after typing its email. */
+export function DeleteUser({ user, disabled, onDeleted }: { user: Pick<AdminUser, "id" | "email" | "workspaces" | "projects">; disabled?: boolean; onDeleted?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const email = user.email ?? user.id;
+  return (
+    <>
+      <Button variant="danger" disabled={disabled} onClick={() => setOpen(true)}>
+        <Icon name="trash" className="size-4" />
+        Delete account
+      </Button>
+      <ConfirmDelete
+        open={open}
+        onClose={() => setOpen(false)}
+        what="account"
+        name={email}
+        url={`/api/admin/users/${user.id}`}
+        onDeleted={onDeleted}
+        consequences={
+          <>
+            Deletes the sign-in for <span className="font-medium text-text">{email}</span> and the workspaces only they use, with their{" "}
+            {user.projects} project{user.projects === 1 ? "" : "s"}. If another person uses a workspace they own, delete that workspace first.
+          </>
+        }
+      />
+    </>
   );
 }

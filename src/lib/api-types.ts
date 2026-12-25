@@ -145,6 +145,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/projects/endpoint-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Endpoint Counts
+         * @description Every project's endpoints counted per HTTP method. Projects without endpoints are left out.
+         */
+        get: operations["endpoint_counts_api_workspaces__workspace_id__projects_endpoint_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/projects/{project_id}": {
         parameters: {
             query?: never;
@@ -693,11 +713,48 @@ export interface paths {
         get: operations["get_user_api_admin_users__user_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete an account and the workspaces only they use */
+        delete: operations["delete_user_api_admin_users__user_id__delete"];
         options?: never;
         head?: never;
         /** Disable or enable, grant or remove admin, set a password */
         patch: operations["update_user_api_admin_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/projects/{project_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete any project with its endpoints, monitors and incidents */
+        delete: operations["delete_project_api_admin_projects__project_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit any project */
+        patch: operations["update_project_api_admin_projects__project_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/workspaces/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a workspace and everything in it */
+        delete: operations["delete_workspace_api_admin_workspaces__workspace_id__delete"];
+        options?: never;
+        head?: never;
+        /** Rename any workspace */
+        patch: operations["rename_workspace_api_admin_workspaces__workspace_id__patch"];
         trace?: never;
     };
     "/api/admin/projects": {
@@ -854,6 +911,20 @@ export interface components {
             /** Uptime 24H */
             uptime_24h: number | null;
         };
+        /**
+         * AdminProjectUpdate
+         * @description Send only what changes. Checked with the same rules as a project owner's own edit.
+         */
+        AdminProjectUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Environment */
+            environment?: ("production" | "staging" | "development") | null;
+            /** Base Url */
+            base_url?: string | null;
+        };
         /** AdminUser */
         AdminUser: {
             /**
@@ -959,6 +1030,11 @@ export interface components {
             projects: number;
             /** Open Incidents */
             open_incidents: number;
+        };
+        /** AdminWorkspaceUpdate */
+        AdminWorkspaceUpdate: {
+            /** Name */
+            name: string;
         };
         /**
          * BrevoSender
@@ -1178,6 +1254,29 @@ export interface components {
             day: string;
             /** Count */
             count: number;
+        };
+        /**
+         * Deleted
+         * @description What a delete removed.
+         */
+        Deleted: {
+            /**
+             * Deleted
+             * @description What it was, e.g. the project's name
+             */
+            deleted: string;
+            /**
+             * Workspaces
+             * @description Workspaces removed with it
+             * @default 0
+             */
+            workspaces: number;
+            /**
+             * Projects
+             * @description Projects removed with it
+             * @default 0
+             */
+            projects: number;
         };
         /** DeliveryOut */
         DeliveryOut: {
@@ -1683,6 +1782,20 @@ export interface components {
              */
             is_platform_admin: boolean;
         };
+        /** MethodCount */
+        MethodCount: {
+            method: components["schemas"]["HttpMethod"];
+            /**
+             * Total
+             * @description Endpoints with this method
+             */
+            total: number;
+            /**
+             * Monitored
+             * @description Of those, how many are monitored
+             */
+            monitored: number;
+        };
         /** MissingEndpoint */
         MissingEndpoint: {
             /** Key */
@@ -2124,6 +2237,23 @@ export interface components {
             /** Logo Url */
             logo_url?: string | null;
         };
+        /** ProjectEndpointCounts */
+        ProjectEndpointCounts: {
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Total */
+            total: number;
+            /** Monitored */
+            monitored: number;
+            /**
+             * Methods
+             * @description Only methods the project has, in GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS order
+             */
+            methods: components["schemas"]["MethodCount"][];
+        };
         /** ProjectHealth */
         ProjectHealth: {
             /**
@@ -2543,6 +2673,8 @@ export interface components {
             password?: string | null;
             /** Full Name */
             full_name?: string | null;
+            /** Email */
+            email?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -2843,6 +2975,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    endpoint_counts_api_workspaces__workspace_id__projects_endpoint_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectEndpointCounts"][];
                 };
             };
             /** @description Validation Error */
@@ -4254,6 +4417,37 @@ export interface operations {
             };
         };
     };
+    delete_user_api_admin_users__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_user_api_admin_users__user_id__patch: {
         parameters: {
             query?: never;
@@ -4276,6 +4470,138 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_project_api_admin_projects__project_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_project_api_admin_projects__project_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminProjectUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProject"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workspace_api_admin_workspaces__workspace_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_workspace_api_admin_workspaces__workspace_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminWorkspaceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminWorkspace"];
                 };
             };
             /** @description Validation Error */

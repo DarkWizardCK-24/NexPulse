@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ActivityList, AdminOnly, adminError, Avatar, ProjectState, UserBadges } from "@/components/admin";
+import { ActivityList, AdminOnly, adminError, Avatar, DeleteUser, EditUserForm, ProjectActions, ProjectState, UserBadges, WorkspaceActions } from "@/components/admin";
 import { Button, Card, Code, cx, Field, Input, Loading, Notice, PageHeader, Stat, tdFlush, thFlush } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, dateTime, pct, plural } from "@/lib/format";
@@ -84,6 +84,9 @@ function UserDetail() {
                       <th className={cx(thFlush, "text-right")}>Endpoints</th>
                       <th className={cx(thFlush, "text-right")}>Uptime 24h</th>
                       <th className={thFlush}>Created</th>
+                      <th className={thFlush}>
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -103,6 +106,9 @@ function UserDetail() {
                         </td>
                         <td className={cx(tdFlush, "text-right tabular-nums")}>{pct(p.uptime_24h)}</td>
                         <td className={cx(tdFlush, "whitespace-nowrap text-muted")}>{ago(p.created_at)}</td>
+                        <td className={cx(tdFlush, "text-right")}>
+                          <ProjectActions project={p} />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -121,9 +127,12 @@ function UserDetail() {
                       {w.kind} · {w.role}
                     </span>
                   </span>
-                  <span className="text-xs text-muted">
-                    {plural(w.members, "member")} · {plural(w.projects, "project")}
-                    {w.open_incidents > 0 && <span className="text-bad"> · {plural(w.open_incidents, "open incident")}</span>}
+                  <span className="flex items-center gap-3 text-xs text-muted">
+                    <span>
+                      {plural(w.members, "member")} · {plural(w.projects, "project")}
+                      {w.open_incidents > 0 && <span className="text-bad"> · {plural(w.open_incidents, "open incident")}</span>}
+                    </span>
+                    <WorkspaceActions workspace={w} />
                   </span>
                 </li>
               ))}
@@ -144,6 +153,7 @@ function UserDetail() {
 
 function Manage({ user }: { user: AdminUserDetail }) {
   const { me } = useWorkspace();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const self = me.id === user.id;
   const [password, setPassword] = useState("");
@@ -200,6 +210,17 @@ function Manage({ user }: { user: AdminUserDetail }) {
         </form>
         {update.isError && <Notice tone="error">{adminError(update.error)}</Notice>}
         {update.isSuccess && <Notice tone="ok">Saved.</Notice>}
+        <div className="mt-2 border-t border-line-soft pt-4">
+          <h3 className="mb-3 text-sm font-medium">Details</h3>
+          <EditUserForm key={`${user.full_name}-${user.email}`} user={user} />
+        </div>
+        <div className="mt-2 border-t border-line-soft pt-4">
+          <h3 className="text-sm font-medium text-bad">Danger zone</h3>
+          <p className="mt-1 mb-3 text-xs text-faint">
+            {self ? "You can't delete your own account." : "Deletes the account and the workspaces only this person uses."}
+          </p>
+          <DeleteUser user={user} disabled={self} onDeleted={() => router.replace("/admin/users")} />
+        </div>
       </div>
     </Card>
   );
