@@ -1,16 +1,18 @@
 name: CI
 
+# Pull requests run this directly. On main it runs inside the Deploy pipeline (deploy.yml),
+# which deploys to Vercel only after it passes.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
 
+# A fixed prefix: inside a called workflow github.workflow is the caller's name.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:

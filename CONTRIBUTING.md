@@ -56,3 +56,31 @@ Next.js route types exist.
 Use short, imperative commit messages, for example `Add incident filter to overview`.
 
 By contributing you agree that your contributions are licensed under the [MIT License](LICENSE).
+
+## Deploying (Vercel)
+
+Production deploys only through the **Deploy** workflow (`.github/workflows/deploy.yml`). On every push to `main`:
+
+```
+lint + typecheck + build ──┐
+                           ├──▶ vercel deploy --prod (waits for the build) ──▶ live site must answer
+docker build ──────────────┘
+```
+
+If any check fails, nothing is deployed and the site keeps serving the last good version. `vercel.json` turns off
+Vercel's own deploys of `main`; pull request previews still happen.
+
+One-time setup (repository secrets, never committed):
+
+1. `VERCEL_TOKEN`: create one at vercel.com/account/tokens, scoped to the account or team that owns the project.
+2. `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`: Project → Settings → General shows the Project ID; the Team ID (or, on a
+   personal account, your user ID under Account Settings) is the org ID. `vercel link` also writes both to
+   `.vercel/project.json`.
+
+```bash
+gh secret set VERCEL_TOKEN
+gh secret set VERCEL_ORG_ID
+gh secret set VERCEL_PROJECT_ID
+```
+
+To redeploy by hand, run the workflow from the Actions tab (it checks everything again first).
