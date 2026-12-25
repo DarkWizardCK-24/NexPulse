@@ -20,7 +20,7 @@ export default function SystemPage() {
       <>
         <PageHeader title="NexPulse health" />
         <Notice tone={forbidden ? "info" : "error"}>
-          {forbidden ? "Only NexPulse operators can see this page." : errorText(health.error)}
+          {forbidden ? "Only NexPulse admins can see this page." : errorText(health.error)}
         </Notice>
       </>
     );

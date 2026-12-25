@@ -3,7 +3,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Check, Code, cx, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel } from "@/components/ui";
+import { Button, Check, Code, cx, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel, TextArea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ms } from "@/lib/format";
 import { METHODS } from "@/lib/options";
@@ -12,6 +12,50 @@ import { useWorkspace } from "@/lib/workspace";
 
 const PAGE_SIZE = 50;
 const hasPlaceholders = (path: string) => /\{[^}]+\}|(^|\/):\w/.test(path);
+// POST, PUT, PATCH and DELETE change data: every check sends a real request, so monitoring them needs a confirmation.
+const writes = (method: HttpMethod) => !["GET", "HEAD", "OPTIONS"].includes(method);
+const jsonProblem = (text: string) => {
+  if (!text.trim()) return null;
+  try {
+    JSON.parse(text);
+    return null;
+  } catch {
+    return "Not valid JSON yet.";
+  }
+};
+
+/** The warning, request body and confirmation for checking a write endpoint. */
+function WriteCheckFields({
+  method,
+  body,
+  onBody,
+  confirmed,
+  onConfirm,
+}: {
+  method: HttpMethod;
+  body: string;
+  onBody: (value: string) => void;
+  confirmed: boolean;
+  onConfirm: (value: boolean) => void;
+}) {
+  const problem = jsonProblem(body);
+  return (
+    <div className="grid gap-3 rounded-lg border border-warn/40 bg-warn/5 p-3">
+      <p className="text-sm text-muted">
+        Every check sends a real <span className="font-medium text-text">{method}</span> request to your API. Point it at a test record, a
+        sandbox, or a call that is safe to repeat.
+      </p>
+      {method !== "DELETE" && (
+        <Field label="JSON body (optional)" hint={problem ?? "Sent with each check, as application/json."}>
+          {(id) => (
+            <TextArea id={id} rows={3} spellCheck={false} placeholder={'{"name": "nexpulse-check"}'} value={body} onChange={(e) => onBody(e.target.value)} />
+          )}
+        </Field>
+      )}
+      <Check checked={confirmed} onChange={onConfirm} label={`Yes, send a real ${method} on every check`} />
+    </div>
+  );
+}
 
 export function EndpointsTab({ project, projectUrl }: { project: Project; projectUrl: string }) {
   const { base, can } = useWorkspace();
@@ -149,7 +193,13 @@ function EndpointRow({
   const queryClient = useQueryClient();
   const [askPath, setAskPath] = useState(false);
   const [checkPath, setCheckPath] = useState(endpoint.check_path ?? endpoint.path.replace(/\{[^}]+\}|:\w+/g, "1"));
-  const safe = endpoint.method === "GET" || endpoint.method === "HEAD";
+  const write = writes(endpoint.method);
+  const [askWrite, setAskWrite] = useState(false);
+  const [writeBody, setWriteBody] = useState(endpoint.check_body ?? "");
+  const [writeStatus, setWriteStatus] = useState(endpoint.expected_status);
+  const [writeOk, setWriteOk] = useState(false);
+  // A write endpoint can be checked once someone has confirmed it.
+  const checkable = !write || endpoint.allow_writes;
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["endpoints", projectUrl] });
@@ -163,6 +213,7 @@ function EndpointRow({
     onSuccess: () => {
       onProblem(null);
       setAskPath(false);
+      setAskWrite(false);
       refresh();
     },
     onError: (error) => onProblem(errorText(error)),
@@ -180,6 +231,10 @@ function EndpointRow({
   });
 
   function toggleMonitor(on: boolean) {
+    if (on && write && !endpoint.allow_writes) {
+      setAskWrite(true);
+      return;
+    }
     if (on && hasPlaceholders(endpoint.path) && !endpoint.check_path) {
       setAskPath(true);
       return;
@@ -219,12 +274,12 @@ function EndpointRow({
           )}
         </div>
         <div className="col-start-2 flex items-center gap-2 md:col-start-auto md:justify-end">
-          {safe && (
+          {checkable && (
             <Button onClick={() => check.mutate()} busy={check.isPending} disabled={hasPlaceholders(endpoint.path) && !endpoint.check_path}>
               {check.isPending ? "Checking…" : "Check now"}
             </Button>
           )}
-          {can("developer") && safe && (
+          {can("developer") && (
             <Button onClick={() => toggleMonitor(!endpoint.monitor)} busy={update.isPending}>
               {endpoint.monitor ? "Stop" : "Monitor"}
             </Button>
@@ -263,6 +318,41 @@ function EndpointRow({
         </form>
       )}
 
+      {askWrite && (
+        <form
+          className="mt-3 grid max-w-2xl gap-3 md:pl-[4.5rem]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const needsPath = hasPlaceholders(endpoint.path) && !endpoint.check_path;
+            update.mutate({
+              monitor: true,
+              allow_writes: true,
+              check_body: writeBody.trim() || null,
+              expected_status: writeStatus,
+              ...(needsPath ? { check_path: checkPath } : {}),
+            });
+          }}
+        >
+          <WriteCheckFields method={endpoint.method} body={writeBody} onBody={setWriteBody} confirmed={writeOk} onConfirm={setWriteOk} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Healthy answer" hint="e.g. 201 for a create, 204 for a delete.">
+              {(id) => <Input id={id} type="number" min={100} max={599} value={writeStatus} onChange={(e) => setWriteStatus(Number(e.target.value))} />}
+            </Field>
+            {hasPlaceholders(endpoint.path) && !endpoint.check_path && (
+              <Field label="Real path to check" hint="The path has placeholders.">
+                {(id) => <Input id={id} code required value={checkPath} onChange={(e) => setCheckPath(e.target.value)} />}
+              </Field>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" variant="primary" busy={update.isPending} disabled={!writeOk || jsonProblem(writeBody) !== null}>
+              Monitor this {endpoint.method}
+            </Button>
+            <Button onClick={() => setAskWrite(false)}>Cancel</Button>
+          </div>
+        </form>
+      )}
+
       {check.isError && <p className="mt-2 text-sm md:pl-[4.5rem] text-bad">{errorText(check.error)}</p>}
       {result && (
         <p className={cx("mt-2 text-sm md:pl-[4.5rem]", result.outcome === "up" ? "text-ok" : result.outcome === "slow" ? "text-warn" : "text-bad")}>
@@ -286,14 +376,24 @@ function AddEndpoint({ projectUrl, onDone }: { projectUrl: string; onDone: () =>
     requires_auth: false,
     monitor: true,
     check_path: null,
+    allow_writes: false,
   });
-  const safe = form.method === "GET" || form.method === "HEAD";
-  const needsPath = safe && form.monitor && hasPlaceholders(form.path);
+  const [body, setBody] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const write = writes(form.method);
+  const needsPath = form.monitor && hasPlaceholders(form.path);
+  const blocked = Boolean(form.monitor && write && (!confirmed || jsonProblem(body)));
   const add = useMutation({
     mutationFn: () =>
       api<Endpoint>(`${projectUrl}/endpoints`, {
         method: "POST",
-        body: { ...form, name: form.name || null, monitor: safe && form.monitor, check_path: needsPath ? form.check_path : null },
+        body: {
+          ...form,
+          name: form.name || null,
+          check_path: needsPath ? form.check_path : null,
+          allow_writes: Boolean(form.monitor && write && confirmed),
+          check_body: form.monitor && write && body.trim() ? body : null,
+        },
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["endpoints", projectUrl] });
@@ -348,13 +448,17 @@ function AddEndpoint({ projectUrl, onDone }: { projectUrl: string; onDone: () =>
             hint="Checks will use this project's credential."
           />
           <Check
-            checked={safe && (form.monitor ?? false)}
-            disabled={!safe}
+            checked={form.monitor ?? false}
             onChange={(v) => setForm({ ...form, monitor: v })}
             label="Monitor it"
-            hint={safe ? "Check it every 5 minutes." : "Only GET and HEAD endpoints can be checked: other methods change data."}
+            hint={write ? "Check it every 5 minutes with a real request (confirm below)." : "Check it every 5 minutes."}
           />
         </div>
+        {form.monitor && write && (
+          <div className="md:col-span-3">
+            <WriteCheckFields method={form.method} body={body} onBody={setBody} confirmed={confirmed} onConfirm={setConfirmed} />
+          </div>
+        )}
         {needsPath && (
           <Field label="Real path to check" hint="The path has placeholders, so give one concrete example." className="md:col-span-3">
             {(id) => (
@@ -368,7 +472,7 @@ function AddEndpoint({ projectUrl, onDone }: { projectUrl: string; onDone: () =>
           </Notice>
         )}
         <div className="flex gap-2 md:col-span-3">
-          <Button type="submit" variant="primary" busy={add.isPending}>
+          <Button type="submit" variant="primary" busy={add.isPending} disabled={blocked}>
             Add endpoint
           </Button>
           <Button onClick={onDone}>Cancel</Button>

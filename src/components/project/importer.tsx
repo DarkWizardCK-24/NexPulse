@@ -182,7 +182,7 @@ function Choose({ project, projectUrl, onPreview }: { project: Project; projectU
 }
 
 function whyNot(endpoint: PreviewEndpoint): string | null {
-  if (endpoint.writes_data) return "Changes data, so it isn't checked";
+  if (endpoint.writes_data && !endpoint.can_monitor) return "Changes data: turn on its check from the endpoint list after importing";
   return null;
 }
 

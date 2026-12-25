@@ -204,7 +204,7 @@ function CredentialForm({ projectUrl, existing, onDone }: { projectUrl: string; 
           </div>
         )}
         <p className="text-xs text-faint md:col-span-2">
-          Use a token with read-only access if your API offers one. Checks only send GET and HEAD requests.
+          Use a token with read-only access if your API offers one. Checks send the endpoint&apos;s own method; write methods only after you confirm.
         </p>
         {save.isError && (
           <Notice tone="error" className="md:col-span-2">

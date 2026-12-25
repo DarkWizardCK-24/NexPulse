@@ -42,6 +42,7 @@ export type SystemComponent = S["SystemComponentOut"];
 export type Page<T> = { items: T[]; total: number; page: number; page_size: number };
 export type Status = Monitor["status"];
 export type GmailSender = S["GmailSender"];
+export type BrevoSender = S["BrevoSender"];
 
 // Platform admin area
 export type AdminOverview = S["AdminOverview"];

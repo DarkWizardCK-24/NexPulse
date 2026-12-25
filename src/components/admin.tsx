@@ -74,6 +74,8 @@ const ACTIONS: Record<string, { label: string; tone: string }> = {
   "endpoints.imported": { label: "Endpoints imported", tone: "bg-ice" },
   "notifications.gmail_set": { label: "Gmail connected", tone: "bg-ok" },
   "notifications.gmail_removed": { label: "Gmail removed", tone: "bg-warn" },
+  "notifications.brevo_set": { label: "Brevo connected", tone: "bg-ok" },
+  "notifications.sender_removed": { label: "Sender removed", tone: "bg-warn" },
 };
 
 export const ACTION_GROUPS = [

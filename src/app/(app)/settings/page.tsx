@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Button, Check, cx, Field, Icon, Input, Loading, Notice, PageHeader, Panel, row, Section, td, TextArea, th } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime } from "@/lib/format";
-import type { Delivery, GmailSender, NotificationSettings, NotificationSettingsUpdate, Workspace } from "@/lib/types";
+import type { BrevoSender, Delivery, GmailSender, NotificationSettings, NotificationSettingsUpdate, Workspace } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 const KIND_TEXT = { down: "Down", recovered: "Recovered", degraded: "Problems", test: "Test" };
@@ -28,7 +28,7 @@ export default function SettingsPage() {
       ) : (
         <>
           <EmailAlerts settings={settings.data} />
-          <GmailSenderSection settings={settings.data} />
+          <EmailSenderSection settings={settings.data} />
         </>
       )}
       <Deliveries />
@@ -82,8 +82,8 @@ function EmailAlerts({ settings }: { settings: NotificationSettings }) {
         <Notice tone="warn" className="mb-5">
           <p className="font-medium">No email sender yet.</p>
           <p className="mt-1 text-muted">
-            Connect a Gmail account under <a href="#gmail-sender" className="text-ice hover:underline">Send from your Gmail</a>{" "}
-            below. Until then, incidents are recorded but not emailed.
+            Connect Brevo or Gmail under <a href="#email-sender" className="text-ice hover:underline">Email sender</a> below. Until
+            then, incidents are recorded but not emailed.
           </p>
         </Notice>
       )}
@@ -172,53 +172,64 @@ function EmailAlerts({ settings }: { settings: NotificationSettings }) {
       </Panel>
       <p className="mt-3 text-xs text-faint">
         At most {current.hourly_limit} alert emails an hour, so a flapping API can&apos;t flood your inbox, and{" "}
-        {current.daily_limit} a day to stay inside Gmail&apos;s free limit.
+        {current.daily_limit} a day to stay inside the sender&apos;s free limit.
       </p>
     </Section>
   );
 }
 
-function GmailSenderSection({ settings }: { settings: NotificationSettings }) {
+type Provider = "brevo" | "gmail";
+
+const PROVIDER_NAME: Record<Provider, string> = { brevo: "Brevo", gmail: "Gmail" };
+
+function EmailSenderSection({ settings }: { settings: NotificationSettings }) {
   const { base, can } = useWorkspace();
   const queryClient = useQueryClient();
   const editable = can("admin");
-  const [form, setForm] = useState<GmailSender>({ address: settings.gmail_address ?? "", app_password: "" });
-  const [editing, setEditing] = useState(!settings.gmail_address);
+  const connected: Provider | null =
+    settings.sender === "workspace_brevo" ? "brevo" : settings.sender === "workspace_gmail" ? "gmail" : null;
+  const [provider, setProvider] = useState<Provider>(connected ?? "brevo");
+  const [editing, setEditing] = useState(!connected);
+  const [brevo, setBrevo] = useState<BrevoSender>({ address: settings.sender_address ?? "", api_key: "" });
+  const [gmail, setGmail] = useState<GmailSender>({ address: settings.sender_address ?? "", app_password: "" });
 
   const onSaved = (updated: NotificationSettings) => {
     queryClient.setQueryData(["notifications", base], updated);
-    setForm({ address: updated.gmail_address ?? "", app_password: "" });
-    setEditing(!updated.gmail_address);
+    setBrevo({ address: updated.sender_address ?? "", api_key: "" });
+    setGmail({ address: updated.sender_address ?? "", app_password: "" });
+    setEditing(!updated.sender_address);
   };
   const save = useMutation({
-    mutationFn: () => api<NotificationSettings>(`${base}/notifications/gmail`, { method: "PUT", body: form }),
+    mutationFn: () =>
+      provider === "brevo"
+        ? api<NotificationSettings>(`${base}/notifications/brevo`, { method: "PUT", body: brevo })
+        : api<NotificationSettings>(`${base}/notifications/gmail`, { method: "PUT", body: gmail }),
     onSuccess: onSaved,
   });
   const remove = useMutation({
-    mutationFn: () => api<NotificationSettings>(`${base}/notifications/gmail`, { method: "DELETE" }),
+    mutationFn: () => api<NotificationSettings>(`${base}/notifications/sender`, { method: "DELETE" }),
     onSuccess: onSaved,
   });
 
-  const letters = form.app_password.replace(/\s/g, "").length;
+  const letters = gmail.app_password.replace(/\s/g, "").length;
+  const ready = provider === "brevo" ? Boolean(brevo.address && brevo.api_key.trim()) : Boolean(gmail.address && letters === 16);
 
   return (
-    <Section
-      title="Send from your Gmail"
-      description="Alerts are sent from a Gmail account you connect here, using an app password (not your normal password)."
-    >
-      <div id="gmail-sender" className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+    <Section title="Email sender" description="Who alert emails come from. Connect a free Brevo account (recommended) or a Gmail app password.">
+      <div id="email-sender" className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <Panel>
-          {settings.gmail_address && !editing ? (
+          {connected && settings.sender_address && !editing ? (
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-full bg-ok/12 text-ok ring-1 ring-ok/30">
                   <Icon name="mail" className="size-5" />
                 </span>
                 <div>
-                  <p className="font-medium">{settings.gmail_address}</p>
+                  <p className="font-medium">{settings.sender_address}</p>
                   <p className="text-sm text-muted">
-                    Connected{settings.gmail_updated_at ? ` ${ago(settings.gmail_updated_at)}` : ""}. Alerts for this workspace
-                    are sent from this account.
+                    Connected through {PROVIDER_NAME[connected]}
+                    {settings.sender_updated_at ? ` ${ago(settings.sender_updated_at)}` : ""}. Alerts for this workspace are sent from
+                    this address.
                   </p>
                 </div>
               </div>
@@ -239,48 +250,106 @@ function GmailSenderSection({ settings }: { settings: NotificationSettings }) {
               }}
               className="grid gap-4"
             >
-              <Field label="Gmail address">
-                {(id) => (
-                  <Input
-                    id={id}
-                    type="email"
-                    required
+              <div role="radiogroup" aria-label="Send through" className="grid grid-cols-2 gap-2">
+                {(["brevo", "gmail"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={provider === p}
                     disabled={!editable}
-                    placeholder="alerts@gmail.com"
-                    value={form.address}
-                    onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  />
-                )}
-              </Field>
-              <Field label="App password" hint={`16 letters, spaces are fine. ${letters}/16 entered.`}>
-                {(id) => (
-                  <Input
-                    id={id}
-                    code
-                    required
-                    disabled={!editable}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="abcd efgh ijkl mnop"
-                    value={form.app_password}
-                    onChange={(e) => setForm({ ...form, app_password: e.target.value })}
-                  />
-                )}
-              </Field>
+                    onClick={() => {
+                      setProvider(p);
+                      save.reset();
+                    }}
+                    className={cx(
+                      "rounded-lg border px-3 py-2 text-left text-sm transition-colors disabled:opacity-60",
+                      provider === p ? "border-ice bg-ice/10 text-text" : "border-line text-muted hover:border-line-strong",
+                    )}
+                  >
+                    <span className="font-medium">{PROVIDER_NAME[p]}</span>
+                    <span className="block text-xs text-faint">{p === "brevo" ? "Recommended · works on any host" : "Needs a host that allows SMTP"}</span>
+                  </button>
+                ))}
+              </div>
+              {provider === "brevo" ? (
+                <>
+                  <Field label="Sender address" hint="Verified as a sender in your Brevo account. Your Gmail address works.">
+                    {(id) => (
+                      <Input
+                        id={id}
+                        type="email"
+                        required
+                        disabled={!editable}
+                        placeholder="alerts@gmail.com"
+                        value={brevo.address}
+                        onChange={(e) => setBrevo({ ...brevo, address: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Brevo API key" hint="Starts with xkeysib-.">
+                    {(id) => (
+                      <Input
+                        id={id}
+                        code
+                        required
+                        disabled={!editable}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="xkeysib-…"
+                        value={brevo.api_key}
+                        onChange={(e) => setBrevo({ ...brevo, api_key: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="Gmail address">
+                    {(id) => (
+                      <Input
+                        id={id}
+                        type="email"
+                        required
+                        disabled={!editable}
+                        placeholder="alerts@gmail.com"
+                        value={gmail.address}
+                        onChange={(e) => setGmail({ ...gmail, address: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label="App password" hint={`16 letters, spaces are fine. ${letters}/16 entered.`}>
+                    {(id) => (
+                      <Input
+                        id={id}
+                        code
+                        required
+                        disabled={!editable}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="abcd efgh ijkl mnop"
+                        value={gmail.app_password}
+                        onChange={(e) => setGmail({ ...gmail, app_password: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                </>
+              )}
               {save.isError && <Notice tone="error">{errorText(save.error)}</Notice>}
               {remove.isError && <Notice tone="error">{errorText(remove.error)}</Notice>}
               {editable ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="submit" variant="primary" busy={save.isPending} disabled={letters !== 16 || !form.address}>
-                    {save.isPending ? "Checking with Gmail…" : "Check and connect"}
+                  <Button type="submit" variant="primary" busy={save.isPending} disabled={!ready}>
+                    {save.isPending ? `Checking with ${PROVIDER_NAME[provider]}…` : "Check and connect"}
                   </Button>
-                  {settings.gmail_address && <Button onClick={() => setEditing(false)}>Cancel</Button>}
+                  {connected && <Button onClick={() => setEditing(false)}>Cancel</Button>}
                 </div>
               ) : (
-                <p className="text-sm text-muted">Only workspace owners and admins can connect an account.</p>
+                <p className="text-sm text-muted">Only workspace owners and admins can connect a sender.</p>
               )}
               <p className="text-xs text-faint">
-                NexPulse signs in to Gmail once to check the password, then stores it encrypted. It is never shown again.
+                NexPulse checks the {provider === "brevo" ? "key with Brevo" : "password with Gmail"} once, then stores it encrypted. It is
+                never shown again.
               </p>
             </form>
           )}
@@ -291,21 +360,51 @@ function GmailSenderSection({ settings }: { settings: NotificationSettings }) {
           )}
         </Panel>
         <Panel className="text-sm">
-          <p className="font-medium">How to get an app password</p>
-          <ol className="mt-3 grid list-decimal gap-2 pl-5 text-muted">
-            <li>
-              Turn on <span className="text-text">2-Step Verification</span> for the Google account (Google account, Security).
-            </li>
-            <li>
-              Open{" "}
-              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" className="text-ice hover:underline">
-                myaccount.google.com/apppasswords
-              </a>
-              , name it &ldquo;NexPulse&rdquo; and create it.
-            </li>
-            <li>Copy the 16 letters Google shows and paste them here.</li>
-          </ol>
-          <p className="mt-3 text-xs text-faint">Gmail sends up to about 500 emails a day per account.</p>
+          {provider === "brevo" ? (
+            <>
+              <p className="font-medium">Set up Brevo (free, 300 emails a day)</p>
+              <ol className="mt-3 grid list-decimal gap-2 pl-5 text-muted">
+                <li>
+                  Sign up at{" "}
+                  <a href="https://www.brevo.com" target="_blank" rel="noreferrer" className="text-ice hover:underline">
+                    brevo.com
+                  </a>{" "}
+                  (free plan, no card).
+                </li>
+                <li>
+                  Under <span className="text-text">Senders, domains &amp; IPs → Senders</span>, add the address alerts should come from
+                  (your Gmail is fine) and click the link Brevo emails you.
+                </li>
+                <li>
+                  Under <span className="text-text">SMTP &amp; API → API keys</span>, create a key and paste it here.
+                </li>
+              </ol>
+              <p className="mt-3 text-xs text-faint">
+                Brevo sends over HTTPS, so it works on hosts that block email ports, such as Render&apos;s free plan.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">How to get an app password</p>
+              <ol className="mt-3 grid list-decimal gap-2 pl-5 text-muted">
+                <li>
+                  Turn on <span className="text-text">2-Step Verification</span> for the Google account (Google account, Security).
+                </li>
+                <li>
+                  Open{" "}
+                  <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" className="text-ice hover:underline">
+                    myaccount.google.com/apppasswords
+                  </a>
+                  , name it &ldquo;NexPulse&rdquo; and create it.
+                </li>
+                <li>Copy the 16 letters Google shows and paste them here.</li>
+              </ol>
+              <p className="mt-3 text-xs text-faint">
+                Gmail sends up to about 500 emails a day, but only from hosts that allow SMTP. Render&apos;s free plan blocks it: use Brevo
+                there.
+              </p>
+            </>
+          )}
         </Panel>
       </div>
     </Section>

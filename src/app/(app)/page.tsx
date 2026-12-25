@@ -95,6 +95,7 @@ function headline(d: Dashboard): { text: string; tone: string } {
 }
 
 export default function OverviewPage() {
+  const { me } = useWorkspace();
   const dashboard = useDashboard();
   if (dashboard.isPending) return <Loading />;
   if (dashboard.isError) return <Notice tone="error">{errorText(dashboard.error)}</Notice>;
@@ -182,9 +183,11 @@ export default function OverviewPage() {
       {!d.system.worker_running && (
         <Notice tone="warn" className="mt-4">
           Background checks aren&apos;t running, so these results are getting older.{" "}
-          <Link href="/system" className="underline underline-offset-4">
-            See NexPulse health
-          </Link>
+          {me.is_platform_admin && (
+            <Link href="/system" className="underline underline-offset-4">
+              See NexPulse health
+            </Link>
+          )}
         </Notice>
       )}
 

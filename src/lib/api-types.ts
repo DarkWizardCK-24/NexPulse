@@ -545,6 +545,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/notifications/brevo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Send this workspace's alerts through Brevo (checks the API key and the verified sender) */
+        put: operations["set_brevo_api_workspaces__workspace_id__notifications_brevo_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/notifications/gmail": {
         parameters: {
             query?: never;
@@ -556,8 +573,24 @@ export interface paths {
         /** Send this workspace's alerts from its own Gmail (checks the app password by logging in) */
         put: operations["set_gmail_api_workspaces__workspace_id__notifications_gmail_put"];
         post?: never;
-        /** Stop using this workspace's own Gmail */
-        delete: operations["remove_gmail_api_workspaces__workspace_id__notifications_gmail_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/notifications/sender": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop using this workspace's own sender (Brevo or Gmail) */
+        delete: operations["remove_sender_api_workspaces__workspace_id__notifications_sender_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -893,6 +926,19 @@ export interface components {
             /** Open Incidents */
             open_incidents: number;
         };
+        /**
+         * BrevoSender
+         * @description A Brevo API key (SMTP & API, API keys) and an address verified as a sender in Brevo.
+         */
+        BrevoSender: {
+            /** Address */
+            address: string;
+            /**
+             * Api Key
+             * @description Starts with xkeysib-
+             */
+            api_key: string;
+        };
         /** CheckNowRequest */
         CheckNowRequest: {
             /**
@@ -1146,6 +1192,17 @@ export interface components {
             monitor: boolean;
             /** Check Path */
             check_path?: string | null;
+            /**
+             * Allow Writes
+             * @description Required to monitor POST, PUT, PATCH or DELETE: every check sends a real request, so use a test record, a sandbox or an idempotent call
+             * @default false
+             */
+            allow_writes: boolean;
+            /**
+             * Check Body
+             * @description JSON sent with each check of a write endpoint (at most 10 KB)
+             */
+            check_body?: string | null;
         };
         /** EndpointOut */
         EndpointOut: {
@@ -1186,6 +1243,10 @@ export interface components {
             monitor: boolean;
             /** Check Path */
             check_path: string | null;
+            /** Allow Writes */
+            allow_writes: boolean;
+            /** Check Body */
+            check_body: string | null;
             /** Missing From Source */
             missing_from_source: boolean;
             /**
@@ -1201,7 +1262,7 @@ export interface components {
         };
         /**
          * EndpointUpdate
-         * @description Send only the fields to change. `description`, `tag` and `check_path` can be set to null.
+         * @description Send only the fields to change. `description`, `tag`, `check_path` and `check_body` can be set to null.
          */
         EndpointUpdate: {
             method?: components["schemas"]["HttpMethod"] | null;
@@ -1221,6 +1282,16 @@ export interface components {
             monitor?: boolean | null;
             /** Check Path */
             check_path?: string | null;
+            /**
+             * Allow Writes
+             * @description Required to monitor POST, PUT, PATCH or DELETE: every check sends a real request, so use a test record, a sandbox or an idempotent call
+             */
+            allow_writes?: boolean | null;
+            /**
+             * Check Body
+             * @description JSON sent with each check of a write endpoint (at most 10 KB)
+             */
+            check_body?: string | null;
         };
         /**
          * Environment
@@ -1788,7 +1859,7 @@ export interface components {
             effective_recipients: string[];
             /**
              * Email Configured
-             * @description False until a sender is set up (this workspace's Gmail or the server's)
+             * @description False until a sender is set up (this workspace's own, or the server's)
              */
             email_configured: boolean;
             /**
@@ -1796,17 +1867,20 @@ export interface components {
              * @description Which account sends the emails
              * @enum {string}
              */
-            sender: "workspace_gmail" | "server" | "none";
+            sender: "workspace_brevo" | "workspace_gmail" | "server" | "none";
             /**
-             * Gmail Address
-             * @description This workspace's own Gmail sender, if set up
+             * Sender Address
+             * @description This workspace's own sender address, if set up
              */
-            gmail_address: string | null;
-            /** Gmail Updated At */
-            gmail_updated_at: string | null;
+            sender_address: string | null;
+            /** Sender Updated At */
+            sender_updated_at: string | null;
             /** Hourly Limit */
             hourly_limit: number;
-            /** Daily Limit */
+            /**
+             * Daily Limit
+             * @description Most emails a day the current sender may send
+             */
             daily_limit: number;
         };
         /** NotificationSettingsUpdate */
@@ -3702,6 +3776,41 @@ export interface operations {
             };
         };
     };
+    set_brevo_api_workspaces__workspace_id__notifications_brevo_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrevoSender"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_gmail_api_workspaces__workspace_id__notifications_gmail_put: {
         parameters: {
             query?: never;
@@ -3737,7 +3846,7 @@ export interface operations {
             };
         };
     };
-    remove_gmail_api_workspaces__workspace_id__notifications_gmail_delete: {
+    remove_sender_api_workspaces__workspace_id__notifications_sender_delete: {
         parameters: {
             query?: never;
             header?: never;
