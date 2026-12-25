@@ -89,16 +89,33 @@ const NAV: { group: string; items: NavItem[] }[] = [
   { group: "Platform", items: [{ href: "/system", label: "NexPulse health", icon: "system" }] },
 ];
 
+// Only platform admins see this group (the API checks too: /api/admin answers 403 to everyone else).
+const ADMIN_NAV: { group: string; items: NavItem[] } = {
+  group: "Admin",
+  items: [
+    { href: "/admin", label: "Admin overview", icon: "shield" },
+    { href: "/admin/users", label: "Users", icon: "users" },
+    { href: "/admin/projects", label: "All projects", icon: "projects" },
+    { href: "/admin/activity", label: "Activity log", icon: "activity" },
+  ],
+};
+
 const TITLES: [string, string][] = [
   ["/monitors", "Monitors"],
   ["/incidents", "Incidents"],
   ["/projects", "Projects"],
   ["/settings", "Alerts & settings"],
   ["/system", "NexPulse health"],
+  ["/admin/users", "Users"],
+  ["/admin/projects", "All projects"],
+  ["/admin/activity", "Activity log"],
+  ["/admin", "Admin overview"],
 ];
 
 function isActive(pathname: string, href: string) {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  // "/" and "/admin" are parents of other entries: match them exactly.
+  if (href === "/" || href === "/admin") return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 export function useDashboard() {
@@ -168,7 +185,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:gap-0 md:overflow-y-auto md:pt-4 md:pb-0">
-          {NAV.map((group) => (
+          {(me.is_platform_admin ? [...NAV, ADMIN_NAV] : NAV).map((group) => (
             <div key={group.group} className="contents md:mb-5 md:block">
               <p className="hidden px-3 pb-1.5 text-[11px] font-medium tracking-wider text-faint uppercase md:block">{group.group}</p>
               <ul className="contents md:grid md:gap-0.5">

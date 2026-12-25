@@ -2,7 +2,7 @@
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { authMode, supabaseConfig } from "./config";
+import { authMode, siteUrl, supabaseConfig } from "./config";
 
 type Session = { email: string | null };
 
@@ -12,7 +12,7 @@ type Auth = {
   session: Session | null;
   getToken: () => Promise<string | null>;
   signInWithPassword: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<"signed_in" | "confirm_email">;
+  signUp: (email: string, password: string, fullName?: string) => Promise<"signed_in" | "confirm_email">;
   sendMagicLink: (email: string) => Promise<void>;
   devSignIn: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -81,11 +81,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const { error } = await client().auth.signInWithPassword({ email, password });
         if (error) fail(error.message === "Invalid login credentials" ? "Wrong email or password." : error.message);
       },
-      async signUp(email, password) {
+      async signUp(email, password, fullName) {
         const { data, error } = await client().auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: siteUrl(), data: fullName ? { full_name: fullName } : undefined },
         });
         if (error) fail(error.message);
         return data.session ? "signed_in" : "confirm_email";
@@ -93,7 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       async sendMagicLink(email) {
         const { error } = await client().auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: window.location.origin },
+          options: { emailRedirectTo: siteUrl() },
         });
         if (error) fail(error.message);
       },

@@ -545,6 +545,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/notifications/gmail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Send this workspace's alerts from its own Gmail (checks the app password by logging in) */
+        put: operations["set_gmail_api_workspaces__workspace_id__notifications_gmail_put"];
+        post?: never;
+        /** Stop using this workspace's own Gmail */
+        delete: operations["remove_gmail_api_workspaces__workspace_id__notifications_gmail_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/dashboard": {
         parameters: {
             query?: never;
@@ -562,10 +580,319 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform totals, sign-ups, monitors, recent activity */
+        get: operations["overview_api_admin_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every user, newest first, with their usage */
+        get: operations["list_users_api_admin_users_get"];
+        put?: never;
+        /** Create a user */
+        post: operations["create_user_api_admin_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A user's workspaces, projects and activity */
+        get: operations["get_user_api_admin_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Disable or enable, grant or remove admin, set a password */
+        patch: operations["update_user_api_admin_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every project on the platform, newest first */
+        get: operations["list_projects_api_admin_projects_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The audit log, newest first */
+        get: operations["activity_api_admin_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityOut */
+        ActivityOut: {
+            /** Id */
+            id: number;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Actor Id */
+            actor_id: string | null;
+            /** Actor Email */
+            actor_email: string | null;
+            /**
+             * Action
+             * @description e.g. user.joined, project.created, endpoints.imported, user.disabled
+             */
+            action: string;
+            /** Workspace Id */
+            workspace_id: string | null;
+            /** Subject Type */
+            subject_type: string | null;
+            /** Subject Id */
+            subject_id: string | null;
+            /** Summary */
+            summary: string | null;
+        };
+        /** AdminOverview */
+        AdminOverview: {
+            /** Users */
+            users: number;
+            /** New Users 7D */
+            new_users_7d: number;
+            /**
+             * Active Users 7D
+             * @description Opened NexPulse in the last 7 days
+             */
+            active_users_7d: number;
+            /** Admins */
+            admins: number;
+            /** Disabled Users */
+            disabled_users: number;
+            /** Workspaces */
+            workspaces: number;
+            /** Projects */
+            projects: number;
+            /** Endpoints */
+            endpoints: number;
+            /** Monitored */
+            monitored: number;
+            /** Open Incidents */
+            open_incidents: number;
+            monitors: components["schemas"]["MonitorCounts"];
+            /** Signups 14D */
+            signups_14d: components["schemas"]["DayCount"][];
+            /** Recent Users */
+            recent_users: components["schemas"]["AdminUser"][];
+            /** Recent Activity */
+            recent_activity: components["schemas"]["ActivityOut"][];
+            /**
+             * User Management
+             * @description False until SUPABASE_SERVICE_ROLE_KEY is set
+             */
+            user_management: boolean;
+        };
+        /** AdminProject */
+        AdminProject: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Environment */
+            environment: string;
+            /** Base Url */
+            base_url: string;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string | null;
+            /** Owner Id */
+            owner_id: string | null;
+            /** Owner Email */
+            owner_email: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "operational" | "degraded" | "down" | "unknown" | "not_monitored";
+            /** Endpoints */
+            endpoints: number;
+            /** Monitored */
+            monitored: number;
+            /** Operational */
+            operational: number;
+            /** Degraded */
+            degraded: number;
+            /** Down */
+            down: number;
+            /** Unknown */
+            unknown: number;
+            /** Paused */
+            paused: number;
+            /** Uptime 24H */
+            uptime_24h: number | null;
+        };
+        /** AdminUser */
+        AdminUser: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string | null;
+            /** Full Name */
+            full_name: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Last Sign In At */
+            last_sign_in_at: string | null;
+            /**
+             * Last Seen At
+             * @description Last time they opened NexPulse
+             */
+            last_seen_at: string | null;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Disabled */
+            disabled: boolean;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Workspaces */
+            workspaces: number;
+            /**
+             * Projects
+             * @description Projects in workspaces they own
+             */
+            projects: number;
+            /** Endpoints */
+            endpoints: number;
+            /** Monitored */
+            monitored: number;
+            /** Open Incidents */
+            open_incidents: number;
+        };
+        /** AdminUserDetail */
+        AdminUserDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string | null;
+            /** Full Name */
+            full_name: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Last Sign In At */
+            last_sign_in_at: string | null;
+            /**
+             * Last Seen At
+             * @description Last time they opened NexPulse
+             */
+            last_seen_at: string | null;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Disabled */
+            disabled: boolean;
+            /** Is Admin */
+            is_admin: boolean;
+            /** Workspaces */
+            workspaces: number;
+            /**
+             * Projects
+             * @description Projects in workspaces they own
+             */
+            projects: number;
+            /** Endpoints */
+            endpoints: number;
+            /** Monitored */
+            monitored: number;
+            /** Open Incidents */
+            open_incidents: number;
+            /** Workspace List */
+            workspace_list: components["schemas"]["AdminWorkspace"][];
+            /** Project List */
+            project_list: components["schemas"]["AdminProject"][];
+            /** Activity */
+            activity: components["schemas"]["ActivityOut"][];
+        };
+        /** AdminWorkspace */
+        AdminWorkspace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Role */
+            role: string;
+            /** Members */
+            members: number;
+            /** Projects */
+            projects: number;
+            /** Open Incidents */
+            open_incidents: number;
+        };
         /** CheckNowRequest */
         CheckNowRequest: {
             /**
@@ -742,6 +1069,16 @@ export interface components {
             recent_events: components["schemas"]["StatusChangeOut"][];
             system: components["schemas"]["SystemSummary"];
         };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Count */
+            count: number;
+        };
         /** DeliveryOut */
         DeliveryOut: {
             /** Id */
@@ -890,6 +1227,19 @@ export interface components {
          * @enum {string}
          */
         Environment: "development" | "staging" | "production";
+        /**
+         * GmailSender
+         * @description A Gmail address and one of its app passwords (Google account, Security, App passwords).
+         */
+        GmailSender: {
+            /** Address */
+            address: string;
+            /**
+             * App Password
+             * @description 16 letters; spaces are ignored
+             */
+            app_password: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1202,6 +1552,11 @@ export interface components {
             personal_workspace_id: string;
             /** Workspaces */
             workspaces: components["schemas"]["WorkspaceOut"][];
+            /**
+             * Is Platform Admin
+             * @default false
+             */
+            is_platform_admin: boolean;
         };
         /** MissingEndpoint */
         MissingEndpoint: {
@@ -1212,6 +1567,19 @@ export interface components {
             path: string;
             /** Name */
             name: string;
+        };
+        /** MonitorCounts */
+        MonitorCounts: {
+            /** Operational */
+            operational: number;
+            /** Degraded */
+            degraded: number;
+            /** Down */
+            down: number;
+            /** Unknown */
+            unknown: number;
+            /** Paused */
+            paused: number;
         };
         /** MonitorDetail */
         MonitorDetail: {
@@ -1420,9 +1788,22 @@ export interface components {
             effective_recipients: string[];
             /**
              * Email Configured
-             * @description False until the server's SMTP settings are filled in
+             * @description False until a sender is set up (this workspace's Gmail or the server's)
              */
             email_configured: boolean;
+            /**
+             * Sender
+             * @description Which account sends the emails
+             * @enum {string}
+             */
+            sender: "workspace_gmail" | "server" | "none";
+            /**
+             * Gmail Address
+             * @description This workspace's own Gmail sender, if set up
+             */
+            gmail_address: string | null;
+            /** Gmail Updated At */
+            gmail_updated_at: string | null;
             /** Hourly Limit */
             hourly_limit: number;
             /** Daily Limit */
@@ -1462,6 +1843,39 @@ export interface components {
             /** Recent Changes */
             recent_changes: components["schemas"]["StatusChangeOut"][];
             worker: components["schemas"]["WorkerState"];
+        };
+        /** Page[ActivityOut] */
+        Page_ActivityOut_: {
+            /** Items */
+            items: components["schemas"]["ActivityOut"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** Page[AdminProject] */
+        Page_AdminProject_: {
+            /** Items */
+            items: components["schemas"]["AdminProject"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
+        /** Page[AdminUser] */
+        Page_AdminUser_: {
+            /** Items */
+            items: components["schemas"]["AdminUser"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
         };
         /** Page[EndpointOut] */
         Page_EndpointOut_: {
@@ -1868,6 +2282,34 @@ export interface components {
             last_7d: number | null;
             /** Last 30D */
             last_30d: number | null;
+        };
+        /** UserCreate */
+        UserCreate: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /** Full Name */
+            full_name?: string | null;
+            /**
+             * Is Admin
+             * @default false
+             */
+            is_admin: boolean;
+        };
+        /**
+         * UserUpdate
+         * @description Send only what changes.
+         */
+        UserUpdate: {
+            /** Disabled */
+            disabled?: boolean | null;
+            /** Is Admin */
+            is_admin?: boolean | null;
+            /** Password */
+            password?: string | null;
+            /** Full Name */
+            full_name?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3260,6 +3702,72 @@ export interface operations {
             };
         };
     };
+    set_gmail_api_workspaces__workspace_id__notifications_gmail_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GmailSender"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_gmail_api_workspaces__workspace_id__notifications_gmail_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     dashboard_api_workspaces__workspace_id__dashboard_get: {
         parameters: {
             query?: never;
@@ -3278,6 +3786,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dashboard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_admin_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverview"];
+                };
+            };
+        };
+    };
+    list_users_api_admin_users_get: {
+        parameters: {
+            query?: {
+                /** @description Search by email or name */
+                q?: string | null;
+                show?: "all" | "admins" | "disabled" | "unconfirmed";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminUser_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_user_api_admin_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_user_api_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_api_admin_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUser"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_projects_api_admin_projects_get: {
+        parameters: {
+            query?: {
+                /** @description Search by name or URL */
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminProject_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activity_api_admin_activity_get: {
+        parameters: {
+            query?: {
+                /** @description An action (project.created) or a group (project) */
+                action?: string | null;
+                user_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ActivityOut_"];
                 };
             };
             /** @description Validation Error */

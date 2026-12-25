@@ -20,6 +20,8 @@ npm run dev        # http://localhost:3000
 
 The app passes `/api/*` and `/health/*` to the NexPulse API (`BACKEND_URL`, default `http://127.0.0.1:8000`).
 For real sign-in, put `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`.
+Set `NEXT_PUBLIC_SITE_URL` (for example `https://nex-pulse.vercel.app`) so links in sign-up and sign-in emails open
+the live app; Supabase must list that address under Authentication → URL Configuration → Redirect URLs.
 Never commit `.env` files.
 
 When the API changes, refresh the generated types from its `openapi.json`:

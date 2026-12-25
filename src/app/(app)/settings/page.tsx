@@ -2,10 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Check, cx, Field, Input, Loading, Notice, PageHeader, Panel, row, Section, td, TextArea, th } from "@/components/ui";
+import { Button, Check, cx, Field, Icon, Input, Loading, Notice, PageHeader, Panel, row, Section, td, TextArea, th } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
-import { dateTime } from "@/lib/format";
-import type { Delivery, NotificationSettings, NotificationSettingsUpdate, Workspace } from "@/lib/types";
+import { ago, dateTime } from "@/lib/format";
+import type { Delivery, GmailSender, NotificationSettings, NotificationSettingsUpdate, Workspace } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 const KIND_TEXT = { down: "Down", recovered: "Recovered", degraded: "Problems", test: "Test" };
@@ -26,7 +26,10 @@ export default function SettingsPage() {
       ) : settings.isError ? (
         <Notice tone="error">{errorText(settings.error)}</Notice>
       ) : (
-        <EmailAlerts settings={settings.data} />
+        <>
+          <EmailAlerts settings={settings.data} />
+          <GmailSenderSection settings={settings.data} />
+        </>
       )}
       <Deliveries />
       <WorkspaceName />
@@ -77,10 +80,10 @@ function EmailAlerts({ settings }: { settings: NotificationSettings }) {
     <Section title="Email alerts" description="An email when an endpoint goes down, and another when it's back.">
       {!current.email_configured && (
         <Notice tone="warn" className="mb-5">
-          <p className="font-medium">Email sending isn&apos;t set up on the server yet.</p>
+          <p className="font-medium">No email sender yet.</p>
           <p className="mt-1 text-muted">
-            Add GMAIL_ADDRESS and GMAIL_APP_PASSWORD to the API&apos;s .env (an app password from
-            myaccount.google.com/apppasswords) and restart it. Until then, incidents are recorded but not emailed.
+            Connect a Gmail account under <a href="#gmail-sender" className="text-ice hover:underline">Send from your Gmail</a>{" "}
+            below. Until then, incidents are recorded but not emailed.
           </p>
         </Notice>
       )}
@@ -171,6 +174,140 @@ function EmailAlerts({ settings }: { settings: NotificationSettings }) {
         At most {current.hourly_limit} alert emails an hour, so a flapping API can&apos;t flood your inbox, and{" "}
         {current.daily_limit} a day to stay inside Gmail&apos;s free limit.
       </p>
+    </Section>
+  );
+}
+
+function GmailSenderSection({ settings }: { settings: NotificationSettings }) {
+  const { base, can } = useWorkspace();
+  const queryClient = useQueryClient();
+  const editable = can("admin");
+  const [form, setForm] = useState<GmailSender>({ address: settings.gmail_address ?? "", app_password: "" });
+  const [editing, setEditing] = useState(!settings.gmail_address);
+
+  const onSaved = (updated: NotificationSettings) => {
+    queryClient.setQueryData(["notifications", base], updated);
+    setForm({ address: updated.gmail_address ?? "", app_password: "" });
+    setEditing(!updated.gmail_address);
+  };
+  const save = useMutation({
+    mutationFn: () => api<NotificationSettings>(`${base}/notifications/gmail`, { method: "PUT", body: form }),
+    onSuccess: onSaved,
+  });
+  const remove = useMutation({
+    mutationFn: () => api<NotificationSettings>(`${base}/notifications/gmail`, { method: "DELETE" }),
+    onSuccess: onSaved,
+  });
+
+  const letters = form.app_password.replace(/\s/g, "").length;
+
+  return (
+    <Section
+      title="Send from your Gmail"
+      description="Alerts are sent from a Gmail account you connect here, using an app password (not your normal password)."
+    >
+      <div id="gmail-sender" className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
+        <Panel>
+          {settings.gmail_address && !editing ? (
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="grid size-10 place-items-center rounded-full bg-ok/12 text-ok ring-1 ring-ok/30">
+                  <Icon name="mail" className="size-5" />
+                </span>
+                <div>
+                  <p className="font-medium">{settings.gmail_address}</p>
+                  <p className="text-sm text-muted">
+                    Connected{settings.gmail_updated_at ? ` ${ago(settings.gmail_updated_at)}` : ""}. Alerts for this workspace
+                    are sent from this account.
+                  </p>
+                </div>
+              </div>
+              {editable && (
+                <div className="flex gap-2">
+                  <Button onClick={() => setEditing(true)}>Change</Button>
+                  <Button variant="danger" busy={remove.isPending} onClick={() => remove.mutate()}>
+                    Disconnect
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                save.mutate();
+              }}
+              className="grid gap-4"
+            >
+              <Field label="Gmail address">
+                {(id) => (
+                  <Input
+                    id={id}
+                    type="email"
+                    required
+                    disabled={!editable}
+                    placeholder="alerts@gmail.com"
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  />
+                )}
+              </Field>
+              <Field label="App password" hint={`16 letters, spaces are fine. ${letters}/16 entered.`}>
+                {(id) => (
+                  <Input
+                    id={id}
+                    code
+                    required
+                    disabled={!editable}
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="abcd efgh ijkl mnop"
+                    value={form.app_password}
+                    onChange={(e) => setForm({ ...form, app_password: e.target.value })}
+                  />
+                )}
+              </Field>
+              {save.isError && <Notice tone="error">{errorText(save.error)}</Notice>}
+              {remove.isError && <Notice tone="error">{errorText(remove.error)}</Notice>}
+              {editable ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" variant="primary" busy={save.isPending} disabled={letters !== 16 || !form.address}>
+                    {save.isPending ? "Checking with Gmail…" : "Check and connect"}
+                  </Button>
+                  {settings.gmail_address && <Button onClick={() => setEditing(false)}>Cancel</Button>}
+                </div>
+              ) : (
+                <p className="text-sm text-muted">Only workspace owners and admins can connect an account.</p>
+              )}
+              <p className="text-xs text-faint">
+                NexPulse signs in to Gmail once to check the password, then stores it encrypted. It is never shown again.
+              </p>
+            </form>
+          )}
+          {save.isSuccess && !editing && (
+            <Notice tone="ok" className="mt-4">
+              Connected. Send a test email above to see it arrive.
+            </Notice>
+          )}
+        </Panel>
+        <Panel className="text-sm">
+          <p className="font-medium">How to get an app password</p>
+          <ol className="mt-3 grid list-decimal gap-2 pl-5 text-muted">
+            <li>
+              Turn on <span className="text-text">2-Step Verification</span> for the Google account (Google account, Security).
+            </li>
+            <li>
+              Open{" "}
+              <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" className="text-ice hover:underline">
+                myaccount.google.com/apppasswords
+              </a>
+              , name it &ldquo;NexPulse&rdquo; and create it.
+            </li>
+            <li>Copy the 16 letters Google shows and paste them here.</li>
+          </ol>
+          <p className="mt-3 text-xs text-faint">Gmail sends up to about 500 emails a day per account.</p>
+        </Panel>
+      </div>
     </Section>
   );
 }
