@@ -56,7 +56,7 @@ export default function MonitorsPage() {
         query: { status: status === "all" ? undefined : status, project_id: project || undefined, q: q || undefined, page, page_size: PAGE_SIZE },
       }),
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
 
   const t = dashboard.data?.totals;

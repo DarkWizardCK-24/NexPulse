@@ -1,26 +1,49 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, Segmented, StatusMark, tdFlush, thFlush } from "@/components/ui";
+import { Button, Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, Segmented, StatusMark, tdFlush, thFlush } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime, duration } from "@/lib/format";
-import type { Incident, Page } from "@/lib/types";
+import type { BulkResolveResult, Incident, Page } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 type Filter = "active" | "resolved" | "all";
 
 export default function IncidentsPage() {
-  const { base } = useWorkspace();
+  const { base, can } = useWorkspace();
+  const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>("active");
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const incidents = useQuery({
     queryKey: ["incidents", base, filter, page],
     queryFn: () => api<Page<Incident>>(`${base}/incidents`, { query: { status: filter, page, page_size: 25 } }),
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
+  const resolve = useMutation({
+    mutationFn: (ids: string[]) => api<BulkResolveResult>(`${base}/incidents/resolve`, { method: "POST", body: { incident_ids: ids } }),
+    onSuccess: () => {
+      setSelected(new Set());
+      void queryClient.invalidateQueries({ queryKey: ["incidents"] });
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const selectable = can("developer");
+  // Only open or acknowledged incidents on this page can be resolved.
+  const liveIds = (incidents.data?.items ?? []).filter((i) => i.status !== "resolved").map((i) => i.id);
+  const chosen = liveIds.filter((id) => selected.has(id));
+  const allChosen = liveIds.length > 0 && chosen.length === liveIds.length;
+  const toggle = (id: string, on: boolean) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   return (
     <>
@@ -35,6 +58,7 @@ export default function IncidentsPage() {
         onChange={(next) => {
           setFilter(next);
           setPage(1);
+          setSelected(new Set());
         }}
         options={[
           { id: "active", label: "Open" },
@@ -42,6 +66,26 @@ export default function IncidentsPage() {
           { id: "all", label: "All" },
         ]}
       />
+      {resolve.isSuccess && (
+        <Notice tone="ok" className="mb-4">
+          Resolved {resolve.data.resolved} incident{resolve.data.resolved === 1 ? "" : "s"}
+          {resolve.data.skipped ? ` (${resolve.data.skipped} already closed)` : ""}.
+        </Notice>
+      )}
+      {resolve.isError && (
+        <Notice tone="error" className="mb-4">
+          {errorText(resolve.error)}
+        </Notice>
+      )}
+      {selectable && chosen.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-raised/60 px-4 py-2.5 text-sm">
+          <span className="font-medium">{chosen.length} selected</span>
+          <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate(chosen)}>
+            Resolve selected
+          </Button>
+          <Button onClick={() => setSelected(new Set())}>Clear</Button>
+        </div>
+      )}
       {incidents.isPending ? (
         <Loading />
       ) : incidents.isError ? (
@@ -57,6 +101,18 @@ export default function IncidentsPage() {
               <table className="w-full min-w-[52rem] text-sm">
                 <thead>
                   <tr>
+                    {selectable && (
+                      <th className={cx(thFlush, "w-10")}>
+                        <input
+                          type="checkbox"
+                          aria-label="Select every open incident on this page"
+                          className="size-4 accent-ice"
+                          disabled={liveIds.length === 0}
+                          checked={allChosen}
+                          onChange={(e) => setSelected(e.target.checked ? new Set(liveIds) : new Set())}
+                        />
+                      </th>
+                    )}
                     <th className={thFlush}>State</th>
                     <th className={thFlush}>Endpoint</th>
                     <th className={thFlush}>Project</th>
@@ -69,8 +125,22 @@ export default function IncidentsPage() {
                     const live = incident.status !== "resolved";
                     return (
                       <tr key={incident.id} className={cx("transition-colors hover:bg-raised/40", live && "bg-bad/[0.04]")}>
+                        {selectable && (
+                          <td className={cx(tdFlush, "relative w-10")}>
+                            {live && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-bad" />}
+                            {live && (
+                              <input
+                                type="checkbox"
+                                aria-label={`Select ${incident.endpoint_name}`}
+                                className="size-4 accent-ice"
+                                checked={selected.has(incident.id)}
+                                onChange={(e) => toggle(incident.id, e.target.checked)}
+                              />
+                            )}
+                          </td>
+                        )}
                         <td className={cx(tdFlush, "relative w-40")}>
-                          {live && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-bad" />}
+                          {live && !selectable && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-bad" />}
                           <span
                             className={cx(
                               "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset",

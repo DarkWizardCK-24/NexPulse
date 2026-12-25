@@ -459,6 +459,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{workspace_id}/incidents/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close several incidents at once (already resolved ones are skipped) */
+        post: operations["resolve_many_api_workspaces__workspace_id__incidents_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}/incidents/{incident_id}/acknowledge": {
         parameters: {
             query?: never;
@@ -938,6 +955,26 @@ export interface components {
              * @description Starts with xkeysib-
              */
             api_key: string;
+        };
+        /** BulkResolveRequest */
+        BulkResolveRequest: {
+            /** Incident Ids */
+            incident_ids: string[];
+            /** Note */
+            note?: string | null;
+        };
+        /** BulkResolveResult */
+        BulkResolveResult: {
+            /**
+             * Resolved
+             * @description Incidents closed by this request
+             */
+            resolved: number;
+            /**
+             * Skipped
+             * @description Already resolved, or not in this workspace
+             */
+            skipped: number;
         };
         /** CheckNowRequest */
         CheckNowRequest: {
@@ -3565,6 +3602,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IncidentDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_many_api_workspaces__workspace_id__incidents_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkResolveResult"];
                 };
             };
             /** @description Validation Error */

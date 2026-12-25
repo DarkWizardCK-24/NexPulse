@@ -43,6 +43,7 @@ export type Page<T> = { items: T[]; total: number; page: number; page_size: numb
 export type Status = Monitor["status"];
 export type GmailSender = S["GmailSender"];
 export type BrevoSender = S["BrevoSender"];
+export type BulkResolveResult = S["BulkResolveResult"];
 
 // Platform admin area
 export type AdminOverview = S["AdminOverview"];

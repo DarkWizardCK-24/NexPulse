@@ -125,7 +125,7 @@ export function useDashboard() {
   return useQuery({
     queryKey: ["dashboard", base],
     queryFn: () => api<Dashboard>(`${base}/dashboard`),
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
 }
 

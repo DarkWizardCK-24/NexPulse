@@ -39,7 +39,7 @@ function WatchList() {
   const monitors = useQuery({
     queryKey: ["monitors", base, "watch"],
     queryFn: () => api<Page<Monitor>>(`${base}/monitors`, { query: { page_size: 6 } }),
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
   const items = monitors.data?.items ?? [];
   const troubled = items.filter((m) => !m.paused && (m.status === "down" || m.status === "degraded")).length;
