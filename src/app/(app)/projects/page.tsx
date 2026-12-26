@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { ProjectActions } from "@/components/admin";
 import { Donut } from "@/components/charts";
 import { MethodChips, useEndpointCounts } from "@/components/project/overview";
 import { byProject, type ProjectStats, statusSlices, uptimeBar, uptimeText, useReport } from "@/components/reports";
@@ -88,6 +89,9 @@ export default function ProjectsPage() {
                 <th className={th}>Status</th>
                 <th className={cx(th, "text-right")}>Monitored</th>
                 <th className={cx(th, "text-right")}>Uptime, 24 h</th>
+                <th className={th}>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -118,6 +122,9 @@ export default function ProjectsPage() {
                       ""
                     )}
                   </td>
+                  <td className={cx(td, "text-right")}>
+                    <OwnProjectActions project={p} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -133,14 +140,19 @@ export default function ProjectsPage() {
 
 type ProjectHealth = Dashboard["projects"][number];
 
+/** Edit and delete, as far as the person's role in this workspace allows. */
+function OwnProjectActions({ project }: { project: ProjectHealth }) {
+  const { base, can } = useWorkspace();
+  return <ProjectActions project={project} url={`${base}/projects/${project.id}`} canEdit={can("developer")} canDelete={can("admin")} />;
+}
+
 /** One project as a card: state, monitor breakdown and the last 24 hours' numbers. */
 function ProjectCard({ project: p, stats, counts }: { project: ProjectHealth; stats?: ProjectStats; counts?: ProjectEndpointCounts }) {
   const accent = { down: "bg-bad", degraded: "bg-warn", operational: "bg-ok", unknown: "bg-idle", not_monitored: "bg-line" }[p.status];
+  const { can } = useWorkspace();
   return (
-    <Link
-      href={`/projects/${p.id}`}
-      className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-panel p-5 ring-1 ring-line shadow-surface transition-shadow hover:ring-line-strong"
-    >
+    <div className="relative flex min-w-0 flex-col overflow-hidden rounded-xl bg-panel ring-1 ring-line shadow-surface transition-shadow hover:ring-line-strong">
+    <Link href={`/projects/${p.id}`} className="group flex min-w-0 flex-1 flex-col p-5">
       <span aria-hidden className={cx("absolute inset-x-0 top-0 h-0.5", accent)} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -192,6 +204,12 @@ function ProjectCard({ project: p, stats, counts }: { project: ProjectHealth; st
         </p>
       )}
     </Link>
+      {can("developer") && (
+        <div className="flex justify-end border-t border-line-soft px-3 py-1.5">
+          <OwnProjectActions project={p} />
+        </div>
+      )}
+    </div>
   );
 }
 

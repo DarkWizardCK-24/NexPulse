@@ -3,7 +3,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AdminOnly, adminError, ProjectActions, ProjectState } from "@/components/admin";
+import { AdminOnly, adminError, OpenIn, ProjectActions, ProjectState } from "@/components/admin";
 import { Card, Code, cx, Empty, Icon, Loading, Notice, PageHeader, Pager, tdFlush, thFlush } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, pct, plural } from "@/lib/format";
@@ -88,7 +88,9 @@ function Projects() {
                   {projects.data.items.map((p) => (
                     <tr key={p.id} className="border-t border-line-soft">
                       <td className={tdFlush}>
-                        <span className="font-medium">{p.name}</span>
+                        <OpenIn workspaceId={p.workspace_id} href={`/projects/${p.id}`}>
+                            {p.name}
+                          </OpenIn>
                         <span className="ml-2 text-xs text-faint capitalize">{p.environment}</span>
                         <Code className="mt-0.5 block max-w-[22rem] truncate text-xs text-faint">{p.base_url}</Code>
                       </td>

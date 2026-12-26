@@ -2,9 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { ResponseChart } from "@/components/charts";
+import { DeleteMonitor, MonitorSettingsForm } from "@/components/monitor";
 import { beatsFromHistory } from "@/components/pulse";
 import {
   Button,
@@ -12,15 +13,12 @@ import {
   Code,
   cx,
   EndpointName,
-  Field,
-  Input,
   Loading,
   Meter,
   Method,
   Notice,
   PageHeader,
   Segmented,
-  Select,
   Stat,
   StatusLabel,
   StatusMark,
@@ -30,8 +28,7 @@ import {
 } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime, interval, ms, pct, STATUS_TEXT, until } from "@/lib/format";
-import { INTERVALS } from "@/lib/options";
-import type { CheckNowResult, CheckResult, Credential, History, MonitorDetail, MonitorUpdate } from "@/lib/types";
+import type { CheckNowResult, CheckResult, History, MonitorDetail, MonitorUpdate } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 type Range = "24h" | "7d" | "30d";
@@ -46,7 +43,9 @@ export default function MonitorPage() {
   const { base, can } = useWorkspace();
   const queryClient = useQueryClient();
   const url = `${base}/monitors/${monitorId}`;
+  const router = useRouter();
   const [range, setRange] = useState<Range>("24h");
+  const [deleting, setDeleting] = useState(false);
   const [failuresOnly, setFailuresOnly] = useState(false);
 
   const monitor = useQuery({ queryKey: ["monitor", url], queryFn: () => api<MonitorDetail>(url), refetchInterval: 30_000 });
@@ -95,10 +94,16 @@ export default function MonitorPage() {
               <Button busy={update.isPending} onClick={() => update.mutate({ paused: !m.paused })}>
                 {m.paused ? "Resume checks" : "Pause checks"}
               </Button>
+              {can("admin") && (
+                <Button variant="danger" onClick={() => setDeleting(true)}>
+                  Delete
+                </Button>
+              )}
             </>
           ) : undefined
         }
       />
+      <DeleteMonitor monitor={m} open={deleting} onClose={() => setDeleting(false)} onDeleted={() => router.replace("/monitors")} />
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-panel px-5 py-4 ring-1 ring-line">
         <p className={cx("text-xl leading-none font-semibold tracking-[-0.01em]", statusTextColor[shownStatus])}>
@@ -264,7 +269,11 @@ export default function MonitorPage() {
               </ol>
             )}
           </Card>
-          {can("developer") && <MonitorSettings monitor={m} onSave={(body) => update.mutateAsync(body)} />}
+          {can("developer") && (
+            <Card title="Check settings">
+              <MonitorSettingsForm monitor={m} onSave={(body) => update.mutateAsync(body)} />
+            </Card>
+          )}
         </div>
       </div>
       {m.status === "down" && (
@@ -276,83 +285,5 @@ export default function MonitorPage() {
         </p>
       )}
     </>
-  );
-}
-
-function MonitorSettings({ monitor, onSave }: { monitor: MonitorDetail; onSave: (body: MonitorUpdate) => Promise<unknown> }) {
-  const { base } = useWorkspace();
-  const [form, setForm] = useState({
-    interval_seconds: monitor.interval_seconds,
-    timeout_ms: monitor.timeout_ms,
-    degraded_after_ms: monitor.degraded_after_ms,
-    failure_threshold: monitor.failure_threshold,
-    credential_id: monitor.credential_id ?? "",
-  });
-  const [state, setState] = useState<{ saving: boolean; error: string | null; saved: boolean }>({ saving: false, error: null, saved: false });
-  const credentials = useQuery({
-    queryKey: ["credentials", `${base}/projects/${monitor.project_id}`],
-    queryFn: () => api<Credential[]>(`${base}/projects/${monitor.project_id}/credentials`),
-  });
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setState({ saving: true, error: null, saved: false });
-    try {
-      await onSave({ ...form, credential_id: form.credential_id || null });
-      setState({ saving: false, error: null, saved: true });
-    } catch (error) {
-      setState({ saving: false, error: errorText(error), saved: false });
-    }
-  }
-
-  const numberField = (key: "timeout_ms" | "degraded_after_ms" | "failure_threshold", min: number, max: number) =>
-    function NumberInput(id: string) {
-      return (
-        <Input id={id} type="number" min={min} max={max} required value={form[key]} onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })} />
-      );
-    };
-
-  return (
-    <Card title="Check settings">
-        <form onSubmit={submit} className="grid gap-4">
-          <Field label="How often">
-            {(id) => (
-              <Select id={id} value={form.interval_seconds} onChange={(e) => setForm({ ...form, interval_seconds: Number(e.target.value) })}>
-                {INTERVALS.map((s) => (
-                  <option key={s} value={s}>
-                    {interval(s)}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Slow after (ms)">{numberField("degraded_after_ms", 100, 60000)}</Field>
-            <Field label="Give up after (ms)">{numberField("timeout_ms", 1000, 30000)}</Field>
-          </div>
-          <Field label="Failures in a row before Down" hint="2 avoids alerts for a single blip.">
-            {numberField("failure_threshold", 1, 10)}
-          </Field>
-          <Field label="Credential" hint={monitor.requires_auth ? "This endpoint needs sign-in." : undefined}>
-            {(id) => (
-              <Select id={id} value={form.credential_id} onChange={(e) => setForm({ ...form, credential_id: e.target.value })}>
-                <option value="">None</option>
-                {credentials.data?.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {state.error && <Notice tone="error">{state.error}</Notice>}
-          {state.saved && <Notice tone="ok">Saved. The next check uses these settings.</Notice>}
-          <div>
-            <Button type="submit" variant="primary" busy={state.saving}>
-              Save settings
-            </Button>
-          </div>
-        </form>
-    </Card>
   );
 }

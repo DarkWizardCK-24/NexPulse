@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Check, cx, Dialog, Field, Icon, Input, Notice, Select, StatusPill } from "@/components/ui";
 import { ApiError, api, errorText } from "@/lib/api";
@@ -77,6 +78,15 @@ const ACTIONS: Record<string, { label: string; tone: string }> = {
   "project.deleted": { label: "Project deleted", tone: "bg-bad" },
   "workspace.renamed": { label: "Workspace renamed", tone: "bg-idle" },
   "workspace.deleted": { label: "Workspace deleted", tone: "bg-bad" },
+  "endpoint.updated": { label: "Endpoint edited", tone: "bg-idle" },
+  "endpoint.deleted": { label: "Endpoint deleted", tone: "bg-bad" },
+  "monitor.updated": { label: "Monitor changed", tone: "bg-idle" },
+  "monitor.deleted": { label: "Monitor deleted", tone: "bg-bad" },
+  "incident.deleted": { label: "Incident deleted", tone: "bg-bad" },
+  "credential.created": { label: "Credential added", tone: "bg-ice" },
+  "credential.replaced": { label: "Credential replaced", tone: "bg-warn" },
+  "credential.deleted": { label: "Credential deleted", tone: "bg-bad" },
+  "notifications.updated": { label: "Alert settings changed", tone: "bg-idle" },
   "endpoints.imported": { label: "Endpoints imported", tone: "bg-ice" },
   "notifications.gmail_set": { label: "Gmail connected", tone: "bg-ok" },
   "notifications.gmail_removed": { label: "Gmail removed", tone: "bg-warn" },
@@ -90,7 +100,11 @@ export const ACTION_GROUPS = [
   { id: "admin", label: "Admins" },
   { id: "project", label: "Projects" },
   { id: "workspace", label: "Workspaces" },
+  { id: "endpoint", label: "Endpoints" },
   { id: "endpoints", label: "Imports" },
+  { id: "monitor", label: "Monitors" },
+  { id: "incident", label: "Incidents" },
+  { id: "credential", label: "Credentials" },
   { id: "notifications", label: "Email" },
 ] as const;
 
@@ -214,7 +228,28 @@ export function RowActions({ label, onEdit, onDelete }: { label: string; onEdit?
   );
 }
 
-/** A delete that can't be undone: the admin types the name to confirm. */
+/** Lists that may show something that was just edited or deleted. Not the detail queries: theirs would answer 404. */
+const LISTS = ["admin", "dashboard", "me", "workspace", "monitors", "incidents", "endpoints", "report"];
+
+/** Opens a page inside any workspace (platform admins only). */
+export function OpenIn({ workspaceId, href, children }: { workspaceId: string; href: string; children: React.ReactNode }) {
+  const { select } = useWorkspace();
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      className="text-left font-medium hover:text-ice"
+      onClick={() => {
+        select(workspaceId);
+        router.push(href);
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A delete that can't be undone. For the big ones the name must be typed to confirm. */
 export function ConfirmDelete({
   open,
   onClose,
@@ -222,6 +257,8 @@ export function ConfirmDelete({
   name,
   consequences,
   url,
+  run,
+  typeName = true,
   onDeleted,
 }: {
   open: boolean;
@@ -229,19 +266,22 @@ export function ConfirmDelete({
   what: string;
   name: string;
   consequences: React.ReactNode;
-  url: string;
-  onDeleted?: (result: Deleted) => void;
+  /** What to send DELETE to... */
+  url?: string;
+  /** ...or how to delete, when it isn't a plain DELETE. */
+  run?: () => Promise<unknown>;
+  typeName?: boolean;
+  onDeleted?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState("");
   const remove = useMutation({
-    mutationFn: () => api<Deleted>(url, { method: "DELETE" }),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["admin"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    mutationFn: () => (run ? run() : api<Deleted | void>(url!, { method: "DELETE" })),
+    onSuccess: () => {
+      for (const key of LISTS) void queryClient.invalidateQueries({ queryKey: [key] });
       setTyped("");
       onClose();
-      onDeleted?.(result);
+      onDeleted?.();
     },
   });
   const close = () => {
@@ -258,7 +298,7 @@ export function ConfirmDelete({
       footer={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button variant="danger" disabled={typed.trim() !== name} busy={remove.isPending} onClick={() => remove.mutate()}>
+          <Button variant="danger" disabled={typeName && typed.trim() !== name} busy={remove.isPending} onClick={() => remove.mutate()}>
             Delete {what}
           </Button>
         </>
@@ -266,17 +306,32 @@ export function ConfirmDelete({
     >
       <div className="grid gap-4 text-sm">
         <div className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-muted">{consequences}</div>
-        <Field label={`Type ${name} to confirm`}>
-          {(id) => <Input id={id} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />}
-        </Field>
+        {typeName && (
+          <Field label={`Type ${name} to confirm`}>
+            {(id) => <Input id={id} autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />}
+          </Field>
+        )}
         {remove.isError && <Notice tone="error">{adminError(remove.error)}</Notice>}
       </div>
     </Dialog>
   );
 }
 
-/** Edit and delete buttons for any project, with their dialogs. */
-export function ProjectActions({ project }: { project: AdminProject }) {
+type EditableProject = Pick<AdminProject, "id" | "name" | "environment" | "base_url" | "endpoints"> & { owner_email?: string | null };
+
+/** Edit and delete buttons for a project, with their dialogs. `url` is the project's API address; by default the admin
+ *  one, which reaches any project. */
+export function ProjectActions({
+  project,
+  url = `/api/admin/projects/${project.id}`,
+  canEdit = true,
+  canDelete = true,
+}: {
+  project: EditableProject;
+  url?: string;
+  canEdit?: boolean;
+  canDelete?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -286,10 +341,9 @@ export function ProjectActions({ project }: { project: AdminProject }) {
     base_url: project.base_url,
   });
   const save = useMutation({
-    mutationFn: (body: AdminProjectUpdate) => api<AdminProject>(`/api/admin/projects/${project.id}`, { method: "PATCH", body }),
+    mutationFn: (body: AdminProjectUpdate) => api<unknown>(url, { method: "PATCH", body }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin"] });
-      void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      for (const key of [...LISTS, "project"]) void queryClient.invalidateQueries({ queryKey: [key] });
       setEditing(false);
     },
   });
@@ -302,12 +356,16 @@ export function ProjectActions({ project }: { project: AdminProject }) {
     <>
       <RowActions
         label={project.name}
-        onEdit={() => {
-          setForm({ name: project.name, environment: project.environment as Environment, base_url: project.base_url });
-          save.reset();
-          setEditing(true);
-        }}
-        onDelete={() => setDeleting(true)}
+        onEdit={
+          canEdit
+            ? () => {
+                setForm({ name: project.name, environment: project.environment as Environment, base_url: project.base_url });
+                save.reset();
+                setEditing(true);
+              }
+            : undefined
+        }
+        onDelete={canDelete ? () => setDeleting(true) : undefined}
       />
       <Dialog
         open={editing}
@@ -354,7 +412,7 @@ export function ProjectActions({ project }: { project: AdminProject }) {
         onClose={() => setDeleting(false)}
         what="project"
         name={project.name}
-        url={`/api/admin/projects/${project.id}`}
+        url={url}
         consequences={
           <>
             Deletes <span className="font-medium text-text">{project.name}</span>
@@ -370,13 +428,14 @@ export function ProjectActions({ project }: { project: AdminProject }) {
 /** Rename and delete buttons for any workspace, with their dialogs. */
 export function WorkspaceActions({ workspace }: { workspace: AdminWorkspace }) {
   const queryClient = useQueryClient();
+  const { me, workspace: current, select } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState(workspace.name);
   const rename = useMutation({
     mutationFn: () => api<AdminWorkspace>(`/api/admin/workspaces/${workspace.id}`, { method: "PATCH", body: { name: name.trim() } }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      for (const key of LISTS) void queryClient.invalidateQueries({ queryKey: [key] });
       setRenaming(false);
     },
   });
@@ -415,9 +474,13 @@ export function WorkspaceActions({ workspace }: { workspace: AdminWorkspace }) {
         what="workspace"
         name={workspace.name}
         url={`/api/admin/workspaces/${workspace.id}`}
+        onDeleted={() => {
+          if (current.id === workspace.id) select(me.personal_workspace_id);
+        }}
         consequences={
           <>
-            Deletes <span className="font-medium text-text">{workspace.name}</span> for all {workspace.members} member
+            Deletes <span className="font-medium text-text">{workspace.name}</span>
+            {workspace.owner_email && <> (owned by {workspace.owner_email})</>} for all {workspace.members} member
             {workspace.members === 1 ? "" : "s"}, with its {workspace.projects} project{workspace.projects === 1 ? "" : "s"}, every endpoint, monitor,
             incident and alert setting in it.
             {workspace.kind === "personal" && " A personal workspace is created again, empty, the next time its owner signs in."}

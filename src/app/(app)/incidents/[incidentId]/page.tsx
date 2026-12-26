@@ -2,8 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
+import { ConfirmDelete } from "@/components/admin";
 import { Button, Code, cx, EndpointName, Field, Figure, Input, Loading, Notice, PageHeader, Section } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { dateTime, duration } from "@/lib/format";
@@ -31,7 +32,9 @@ export default function IncidentPage() {
   const { base, can } = useWorkspace();
   const queryClient = useQueryClient();
   const url = `${base}/incidents/${incidentId}`;
+  const router = useRouter();
   const [note, setNote] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const incident = useQuery({ queryKey: ["incident", url], queryFn: () => api<IncidentDetail>(url), refetchInterval: 30_000 });
 
   const act = useMutation({
@@ -61,6 +64,27 @@ export default function IncidentPage() {
             </Link>{" "}
             ({i.environment}), <Code>{i.url}</Code>
           </>
+        }
+        actions={
+          can("admin") ? (
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              Delete
+            </Button>
+          ) : undefined
+        }
+      />
+      <ConfirmDelete
+        open={deleting}
+        onClose={() => setDeleting(false)}
+        what="incident"
+        name={i.endpoint_name}
+        typeName={false}
+        url={url}
+        onDeleted={() => router.replace("/incidents")}
+        consequences={
+          open
+            ? "Deletes the record of this outage and its timeline. The endpoint is still down: no new incident opens until it recovers and fails again."
+            : "Deletes the record of this outage and its timeline."
         }
       />
 

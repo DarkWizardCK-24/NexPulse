@@ -3,7 +3,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { Button, Check, Code, cx, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel, TextArea } from "@/components/ui";
+import { RowActions } from "@/components/admin";
+import { Button, Check, Code, cx, Dialog, Empty, Field, Input, LinkButton, Loading, Method, Notice, Pager, Panel, Select, StatusLabel, TextArea } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useEndpointStats } from "@/components/project/overview";
 import { uptimeBar, uptimeText } from "@/components/reports";
@@ -216,6 +217,7 @@ function EndpointRow({
 }) {
   const { can } = useWorkspace();
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
   const [askPath, setAskPath] = useState(false);
   const [checkPath, setCheckPath] = useState(endpoint.check_path ?? endpoint.path.replace(/\{[^}]+\}|:\w+/g, "1"));
   const write = writes(endpoint.method);
@@ -325,20 +327,29 @@ function EndpointRow({
             </Button>
           )}
           {can("developer") && (
-            <button
-              type="button"
-              aria-label={`Delete ${endpoint.method} ${endpoint.path}`}
-              disabled={remove.isPending}
-              className="px-2 text-sm text-faint transition-colors hover:text-bad disabled:opacity-50"
-              onClick={() => {
-                if (window.confirm(`Delete ${endpoint.method} ${endpoint.path}? Its check history is deleted too.`)) remove.mutate();
+            <RowActions
+              label={`${endpoint.method} ${endpoint.path}`}
+              onEdit={() => setEditing(true)}
+              onDelete={() => {
+                if (!remove.isPending && window.confirm(`Delete ${endpoint.method} ${endpoint.path}? Its monitoring stops too.`)) remove.mutate();
               }}
-            >
-              Delete
-            </button>
+            />
           )}
         </div>
       </div>
+
+      <Dialog open={editing} onClose={() => setEditing(false)} title="Edit endpoint" description={`${endpoint.method} ${endpoint.path}`}>
+        <EditEndpoint
+          endpoint={endpoint}
+          projectUrl={projectUrl}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onProblem(null);
+            refresh();
+          }}
+        />
+      </Dialog>
 
       {askPath && (
         <form
@@ -403,6 +414,135 @@ function EndpointRow({
         </p>
       )}
     </li>
+  );
+}
+
+/** Change an endpoint's details. Only what changed is sent. */
+function EditEndpoint({
+  endpoint,
+  projectUrl,
+  onCancel,
+  onSaved,
+}: {
+  endpoint: Endpoint;
+  projectUrl: string;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState({
+    method: endpoint.method,
+    path: endpoint.path,
+    name: endpoint.name,
+    tag: endpoint.tag ?? "",
+    description: endpoint.description ?? "",
+    expected_status: endpoint.expected_status,
+    requires_auth: endpoint.requires_auth,
+    check_path: endpoint.check_path ?? "",
+    check_body: endpoint.check_body ?? "",
+  });
+  const methodChanged = form.method !== endpoint.method;
+  // The "send real requests" confirmation was given for the old method, so a new write method has to be confirmed again.
+  const needsConfirming = methodChanged && writes(form.method);
+  const sendsBody = endpoint.allow_writes && !methodChanged && endpoint.method !== "DELETE";
+
+  const changes: Partial<EndpointCreate> = {};
+  if (methodChanged) changes.method = form.method;
+  if (form.path.trim() !== endpoint.path) changes.path = form.path.trim();
+  if (form.name.trim() !== endpoint.name) changes.name = form.name.trim();
+  if (form.tag.trim() !== (endpoint.tag ?? "")) changes.tag = form.tag.trim() || null;
+  if (form.description.trim() !== (endpoint.description ?? "").trim()) changes.description = form.description.trim() || null;
+  if (form.expected_status !== endpoint.expected_status) changes.expected_status = form.expected_status;
+  if (form.requires_auth !== endpoint.requires_auth) changes.requires_auth = form.requires_auth;
+  if (form.check_path.trim() !== (endpoint.check_path ?? "")) changes.check_path = form.check_path.trim() || null;
+  if (sendsBody && form.check_body.trim() !== (endpoint.check_body ?? "").trim()) changes.check_body = form.check_body.trim() || null;
+  if (needsConfirming) {
+    changes.monitor = false;
+    changes.allow_writes = false;
+  }
+
+  const save = useMutation({
+    mutationFn: () => api<Endpoint>(`${projectUrl}/endpoints/${endpoint.id}`, { method: "PATCH", body: changes }),
+    onSuccess: onSaved,
+  });
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate();
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+        <Field label="Method">
+          {(id) => (
+            <Select id={id} value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as HttpMethod })}>
+              {METHODS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Path">{(id) => <Input id={id} code required value={form.path} onChange={(e) => setForm({ ...form, path: e.target.value })} />}</Field>
+      </div>
+      {needsConfirming && endpoint.monitor && (
+        <Notice tone="warn">
+          Monitoring stops when you save, because checks would send real {form.method} requests. Turn it on again to confirm that.
+        </Notice>
+      )}
+      <Field label="Name">
+        {(id) => <Input id={id} required maxLength={200} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}
+      </Field>
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field label="Group (optional)">
+          {(id) => <Input id={id} maxLength={100} value={form.tag} onChange={(e) => setForm({ ...form, tag: e.target.value })} />}
+        </Field>
+        <Field label="Healthy answer" hint="The HTTP status a working endpoint returns.">
+          {(id) => (
+            <Input
+              id={id}
+              type="number"
+              required
+              min={100}
+              max={599}
+              value={form.expected_status}
+              onChange={(e) => setForm({ ...form, expected_status: Number(e.target.value) })}
+            />
+          )}
+        </Field>
+      </div>
+      <Field label="Real path to check (optional)" hint="Needed when the path has placeholders, e.g. /orders/1.">
+        {(id) => <Input id={id} code value={form.check_path} onChange={(e) => setForm({ ...form, check_path: e.target.value })} />}
+      </Field>
+      {sendsBody && (
+        <Field label="JSON body (optional)" hint={jsonProblem(form.check_body) ?? "Sent with each check."}>
+          {(id) => <TextArea id={id} rows={3} spellCheck={false} value={form.check_body} onChange={(e) => setForm({ ...form, check_body: e.target.value })} />}
+        </Field>
+      )}
+      <Field label="Description (optional)">
+        {(id) => (
+          <TextArea id={id} rows={2} maxLength={5000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        )}
+      </Field>
+      <Check
+        checked={form.requires_auth}
+        onChange={(v) => setForm({ ...form, requires_auth: v })}
+        label="Needs sign-in"
+        hint="Checks will use this project's credential."
+      />
+      {save.isError && <Notice tone="error">{errorText(save.error)}</Notice>}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={save.isPending}
+          disabled={Object.keys(changes).length === 0 || (sendsBody && jsonProblem(form.check_body) !== null)}
+        >
+          Save changes
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -95,9 +95,10 @@ const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Admin",
     items: [
-    { href: "/admin", label: "Admin overview", icon: "shield" },
-    { href: "/admin/users", label: "Users", icon: "users" },
-    { href: "/admin/projects", label: "All projects", icon: "projects" },
+      { href: "/admin", label: "Admin overview", icon: "shield" },
+      { href: "/admin/users", label: "Users", icon: "users" },
+      { href: "/admin/workspaces", label: "All workspaces", icon: "overview" },
+      { href: "/admin/projects", label: "All projects", icon: "projects" },
       { href: "/admin/activity", label: "Activity log", icon: "activity" },
     ],
   },
@@ -111,6 +112,7 @@ const TITLES: [string, string][] = [
   ["/settings", "Alerts & settings"],
   ["/system", "NexPulse health"],
   ["/admin/users", "Users"],
+  ["/admin/workspaces", "All workspaces"],
   ["/admin/projects", "All projects"],
   ["/admin/activity", "Activity log"],
   ["/admin", "Admin overview"],
@@ -153,7 +155,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const auth = useAuth();
-  const { me, workspace, select } = useWorkspace();
+  const { me, workspace, select, visiting } = useWorkspace();
   const dashboard = useDashboard();
   const now = useNow();
   const search = useRef<HTMLInputElement>(null);
@@ -231,13 +233,14 @@ function Frame({ children }: { children: React.ReactNode }) {
             <LiveDot tone={dashboard.isError ? "bad" : stale ? "warn" : "ok"} />
             <span className="text-muted">{dashboard.isError ? "API unreachable" : stale ? "Checker stopped" : "Checker running"}</span>
           </div>
-          {me.workspaces.length > 1 ? (
+          {me.workspaces.length > 1 || visiting ? (
             <select
               aria-label="Workspace"
               value={workspace.id}
               onChange={(event) => select(event.target.value)}
               className="mb-2 w-full rounded-md bg-panel px-2 py-1.5 text-sm ring-1 ring-line"
             >
+              {visiting && <option value={workspace.id}>{workspace.name} (as admin)</option>}
               {me.workspaces.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
@@ -337,7 +340,28 @@ function Frame({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main" className="px-5 py-6 md:px-8 md:py-8">
-          <div className="mx-auto max-w-[96rem]">{children}</div>
+          <div className="mx-auto max-w-[96rem]">
+            {visiting && (
+              <Notice tone="warn" className="mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p>
+                    You&apos;re in someone else&apos;s workspace, <span className="font-medium">{workspace.name}</span>
+                    {workspace.owner_email && <> (owned by {workspace.owner_email})</>}, as a platform admin. What you edit or
+                    delete here changes it for its members.
+                  </p>
+                  <Button
+                    onClick={() => {
+                      select(me.personal_workspace_id);
+                      router.push("/");
+                    }}
+                  >
+                    Back to my workspace
+                  </Button>
+                </div>
+              </Notice>
+            )}
+            {children}
+          </div>
           <div className="mt-12 flex justify-between border-t border-line pt-4 text-sm text-muted md:hidden">
             <span className="truncate">{email}</span>
             <button type="button" onClick={() => auth.signOut()} className="underline-offset-4 hover:underline">

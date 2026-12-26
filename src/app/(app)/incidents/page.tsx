@@ -3,10 +3,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
+import { ConfirmDelete, RowActions } from "@/components/admin";
 import { Button, Card, cx, Empty, EndpointName, LiveDot, Loading, Notice, PageHeader, Pager, Segmented, StatusMark, tdFlush, thFlush } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { ago, dateTime, duration } from "@/lib/format";
-import type { BulkResolveResult, Incident, Page } from "@/lib/types";
+import type { BulkDeleteResult, BulkResolveResult, Incident, Page } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace";
 
 type Filter = "active" | "resolved" | "all";
@@ -17,6 +18,8 @@ export default function IncidentsPage() {
   const [filter, setFilter] = useState<Filter>("active");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Incidents about to be deleted, waiting for the confirmation.
+  const [deleting, setDeleting] = useState<string[]>([]);
   const incidents = useQuery({
     queryKey: ["incidents", base, filter, page],
     queryFn: () => api<Page<Incident>>(`${base}/incidents`, { query: { status: filter, page, page_size: 25 } }),
@@ -33,10 +36,14 @@ export default function IncidentsPage() {
   });
 
   const selectable = can("developer");
-  // Only open or acknowledged incidents on this page can be resolved.
-  const liveIds = (incidents.data?.items ?? []).filter((i) => i.status !== "resolved").map((i) => i.id);
-  const chosen = liveIds.filter((id) => selected.has(id));
-  const allChosen = liveIds.length > 0 && chosen.length === liveIds.length;
+  const deletable = can("admin");
+  // Only open or acknowledged incidents can be resolved; admins can also select resolved ones, to delete them.
+  const items = incidents.data?.items ?? [];
+  const liveIds = items.filter((i) => i.status !== "resolved").map((i) => i.id);
+  const selectableIds = deletable ? items.map((i) => i.id) : liveIds;
+  const chosen = selectableIds.filter((id) => selected.has(id));
+  const chosenLive = liveIds.filter((id) => selected.has(id));
+  const allChosen = selectableIds.length > 0 && chosen.length === selectableIds.length;
   const toggle = (id: string, on: boolean) =>
     setSelected((current) => {
       const next = new Set(current);
@@ -80,12 +87,32 @@ export default function IncidentsPage() {
       {selectable && chosen.length > 0 && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-raised/60 px-4 py-2.5 text-sm">
           <span className="font-medium">{chosen.length} selected</span>
-          <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate(chosen)}>
-            Resolve selected
-          </Button>
+          {chosenLive.length > 0 && (
+            <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate(chosenLive)}>
+              Resolve {chosenLive.length === chosen.length ? "selected" : `${chosenLive.length} open`}
+            </Button>
+          )}
+          {deletable && (
+            <Button variant="danger" onClick={() => setDeleting(chosen)}>
+              Delete selected
+            </Button>
+          )}
           <Button onClick={() => setSelected(new Set())}>Clear</Button>
         </div>
       )}
+      <ConfirmDelete
+        open={deleting.length > 0}
+        onClose={() => setDeleting([])}
+        what={deleting.length === 1 ? "incident" : `${deleting.length} incidents`}
+        name=""
+        typeName={false}
+        run={() => api<BulkDeleteResult>(`${base}/incidents/delete`, { method: "POST", body: { incident_ids: deleting } })}
+        onDeleted={() => {
+          setSelected(new Set());
+          setPage(1);
+        }}
+        consequences="Deletes the record of the outage and its timeline. If the endpoint is still down, no new incident opens until it recovers and fails again."
+      />
       {incidents.isPending ? (
         <Loading />
       ) : incidents.isError ? (
@@ -105,11 +132,11 @@ export default function IncidentsPage() {
                       <th className={cx(thFlush, "w-10")}>
                         <input
                           type="checkbox"
-                          aria-label="Select every open incident on this page"
+                          aria-label={deletable ? "Select every incident on this page" : "Select every open incident on this page"}
                           className="size-4 accent-ice"
-                          disabled={liveIds.length === 0}
+                          disabled={selectableIds.length === 0}
                           checked={allChosen}
-                          onChange={(e) => setSelected(e.target.checked ? new Set(liveIds) : new Set())}
+                          onChange={(e) => setSelected(e.target.checked ? new Set(selectableIds) : new Set())}
                         />
                       </th>
                     )}
@@ -118,6 +145,11 @@ export default function IncidentsPage() {
                     <th className={thFlush}>Project</th>
                     <th className={cx(thFlush, "text-right")}>Duration</th>
                     <th className={cx(thFlush, "text-right")}>Started</th>
+                    {deletable && (
+                      <th className={thFlush}>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-soft">
@@ -128,7 +160,7 @@ export default function IncidentsPage() {
                         {selectable && (
                           <td className={cx(tdFlush, "relative w-10")}>
                             {live && <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-bad" />}
-                            {live && (
+                            {(live || deletable) && (
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${incident.endpoint_name}`}
@@ -173,6 +205,11 @@ export default function IncidentsPage() {
                           {ago(incident.started_at)}
                           <span className="block text-xs text-faint">{dateTime(incident.started_at)}</span>
                         </td>
+                        {deletable && (
+                          <td className={cx(tdFlush, "text-right")}>
+                            <RowActions label={`the incident of ${incident.endpoint_name}`} onDelete={() => setDeleting([incident.id])} />
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

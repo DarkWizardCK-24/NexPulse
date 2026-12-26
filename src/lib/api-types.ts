@@ -334,7 +334,8 @@ export interface paths {
         get: operations["get_monitor_api_workspaces__workspace_id__monitors__monitor_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Stop monitoring an endpoint and delete its check history (the endpoint stays) */
+        delete: operations["delete_monitor_api_workspaces__workspace_id__monitors__monitor_id__delete"];
         options?: never;
         head?: never;
         /** Frequency, thresholds, credential, pause */
@@ -490,7 +491,8 @@ export interface paths {
         get: operations["get_incident_api_workspaces__workspace_id__incidents__incident_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete an incident and its timeline (admins) */
+        delete: operations["delete_incident_api_workspaces__workspace_id__incidents__incident_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -507,6 +509,23 @@ export interface paths {
         put?: never;
         /** Close several incidents at once (already resolved ones are skipped) */
         post: operations["resolve_many_api_workspaces__workspace_id__incidents_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}/incidents/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete several incidents and their timelines (admins) */
+        post: operations["delete_many_api_workspaces__workspace_id__incidents_delete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -755,6 +774,23 @@ export interface paths {
         head?: never;
         /** Rename any workspace */
         patch: operations["rename_workspace_api_admin_workspaces__workspace_id__patch"];
+        trace?: never;
+    };
+    "/api/admin/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every workspace, newest first */
+        get: operations["workspaces_api_admin_workspaces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/projects": {
@@ -1030,6 +1066,10 @@ export interface components {
             projects: number;
             /** Open Incidents */
             open_incidents: number;
+            /** Owner Id */
+            owner_id?: string | null;
+            /** Owner Email */
+            owner_email?: string | null;
         };
         /** AdminWorkspaceUpdate */
         AdminWorkspaceUpdate: {
@@ -1048,6 +1088,24 @@ export interface components {
              * @description Starts with xkeysib-
              */
             api_key: string;
+        };
+        /** BulkDeleteRequest */
+        BulkDeleteRequest: {
+            /** Incident Ids */
+            incident_ids: string[];
+        };
+        /** BulkDeleteResult */
+        BulkDeleteResult: {
+            /**
+             * Deleted
+             * @description Incidents deleted by this request
+             */
+            deleted: number;
+            /**
+             * Skipped
+             * @description Already gone, or not in this workspace
+             */
+            skipped: number;
         };
         /** BulkResolveRequest */
         BulkResolveRequest: {
@@ -2124,6 +2182,17 @@ export interface components {
             /** Page Size */
             page_size: number;
         };
+        /** Page[AdminWorkspace] */
+        Page_AdminWorkspace_: {
+            /** Items */
+            items: components["schemas"]["AdminWorkspace"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /** Page[EndpointOut] */
         Page_EndpointOut_: {
             /** Items */
@@ -2713,6 +2782,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Owner Email */
+            owner_email?: string | null;
         };
         /** WorkspaceUpdate */
         WorkspaceUpdate: {
@@ -3535,6 +3606,36 @@ export interface operations {
             };
         };
     };
+    delete_monitor_api_workspaces__workspace_id__monitors__monitor_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                monitor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_monitor_api_workspaces__workspace_id__monitors__monitor_id__patch: {
         parameters: {
             query?: never;
@@ -3933,6 +4034,36 @@ export interface operations {
             };
         };
     };
+    delete_incident_api_workspaces__workspace_id__incidents__incident_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                incident_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resolve_many_api_workspaces__workspace_id__incidents_resolve_post: {
         parameters: {
             query?: never;
@@ -3955,6 +4086,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BulkResolveResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_many_api_workspaces__workspace_id__incidents_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDeleteResult"];
                 };
             };
             /** @description Validation Error */
@@ -4602,6 +4768,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminWorkspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspaces_api_admin_workspaces_get: {
+        parameters: {
+            query?: {
+                /** @description Search by name or owner's email */
+                q?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AdminWorkspace_"];
                 };
             };
             /** @description Validation Error */

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BarList, Donut } from "@/components/charts";
+import { MonitorActions } from "@/components/monitor";
 import { endpointBars, outcomeSlices, statusSlices, uptimeText, useReport } from "@/components/reports";
 import { useDashboard } from "@/components/shell";
 import { Card, Code, cx, Empty, EndpointName, Icon, LinkButton, Loading, Method, Notice, PageHeader, Pager, Segmented, StatusPill, tdFlush, thFlush } from "@/components/ui";
@@ -169,6 +170,9 @@ export default function MonitorsPage() {
                   <th className={cx(thFlush, "w-44")}>Response</th>
                   <th className={thFlush}>Last check</th>
                   <th className={thFlush}>Schedule</th>
+                  <th className={thFlush}>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line-soft">
@@ -225,6 +229,9 @@ function MonitorRow({ m }: { m: Monitor }) {
       <td className={cx(tdFlush, "whitespace-nowrap text-muted")}>
         {interval(m.interval_seconds)}
         <span className="block text-xs text-faint">{m.paused ? "Paused" : `Next ${until(m.next_check_at).toLowerCase()}`}</span>
+      </td>
+      <td className={cx(tdFlush, "text-right")}>
+        <MonitorActions monitor={m} />
       </td>
     </tr>
   );

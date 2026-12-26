@@ -468,7 +468,9 @@ function WorkspaceName() {
   const [name, setName] = useState(workspace.name);
   const save = useMutation({
     mutationFn: () => api<Workspace>(`/api/workspaces/${workspace.id}`, { method: "PATCH", body: { name } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["me"] }),
+    onSuccess: () => {
+      for (const key of ["me", "workspace", "admin"]) void queryClient.invalidateQueries({ queryKey: [key] });
+    },
   });
   if (!can("admin")) return null;
 

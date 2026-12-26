@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ActivityList, AdminOnly, adminError, Avatar, DeleteUser, EditUserForm, ProjectActions, ProjectState, UserBadges, WorkspaceActions } from "@/components/admin";
+import { ActivityList, AdminOnly, adminError, Avatar, DeleteUser, EditUserForm, OpenIn, ProjectActions, ProjectState, UserBadges, WorkspaceActions } from "@/components/admin";
 import { Button, Card, Code, cx, Field, Input, Loading, Notice, PageHeader, Stat, tdFlush, thFlush } from "@/components/ui";
 import { api } from "@/lib/api";
 import { ago, dateTime, pct, plural } from "@/lib/format";
@@ -93,7 +93,9 @@ function UserDetail() {
                     {u.project_list.map((p) => (
                       <tr key={p.id} className="border-t border-line-soft">
                         <td className={tdFlush}>
-                          <span className="font-medium">{p.name}</span>
+                          <OpenIn workspaceId={p.workspace_id} href={`/projects/${p.id}`}>
+                            {p.name}
+                          </OpenIn>
                           <span className="ml-2 text-xs text-faint capitalize">{p.environment}</span>
                           <Code className="mt-0.5 block truncate text-xs text-faint">{p.base_url}</Code>
                         </td>
@@ -122,7 +124,9 @@ function UserDetail() {
               {u.workspace_list.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                   <span>
-                    <span className="font-medium">{w.name}</span>
+                    <OpenIn workspaceId={w.id} href="/projects">
+                      {w.name}
+                    </OpenIn>
                     <span className="ml-2 text-xs text-faint capitalize">
                       {w.kind} · {w.role}
                     </span>
