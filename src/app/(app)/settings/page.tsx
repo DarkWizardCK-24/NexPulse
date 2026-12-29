@@ -149,7 +149,7 @@ function EmailAlerts({ settings }: { settings: NotificationSettings }) {
           )}
           {test.isSuccess && (
             <Notice tone="ok" className="md:col-span-2">
-              Test email queued to {test.data.recipients.join(", ") || "nobody"}. It goes out within about 10 seconds; see
+              Test email queued to {test.data.recipients.join(", ") || "nobody"}. It goes out within about 30 seconds; see
               the list below.
             </Notice>
           )}
