@@ -198,7 +198,7 @@ export default function MonitorPage() {
               <Notice tone="error">{errorText(results.error)}</Notice>
             </div>
           ) : results.data.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-muted">{failuresOnly ? "No failed checks in the last 7 days." : "No checks yet."}</p>
+            <p className="px-5 py-6 text-sm text-muted">{failuresOnly ? "No failed checks in the last 3 days." : "No checks yet."}</p>
           ) : (
             <div className="max-h-[32rem] overflow-y-auto">
               <table className="w-full text-sm">
